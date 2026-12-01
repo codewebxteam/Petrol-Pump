@@ -9,6 +9,7 @@ import * as Sharing from 'expo-sharing';
 import * as FileSystem from 'expo-file-system/legacy';
 import { generateAndSharePdf } from '../../../utils/generatePdfReceipt';
 import ImageViewerModal from '../../../components/ImageViewerModal';
+import { deleteDailySalesReport } from '../../../services/dbServices';
 
 export default function ReportsScreen() {
   const [activeTab, setActiveTab] = useState('sales'); // 'sales' or 'additions'
@@ -258,6 +259,34 @@ export default function ReportsScreen() {
       entryDate: item.timestamp?.toDate ? item.timestamp.toDate() : (item.timestamp ? new Date(item.timestamp) : new Date())
     };
     await generateAndSharePdf(pdfData);
+  };
+
+  const handleDeleteReport = (item) => {
+    const sName = salesmenMap[item.salesmanId] || item.salesmanName || 'Staff';
+    const mName = item.machineName || item.machineId || 'Machine';
+    Alert.alert(
+      'डिलीट पुष्टि (Delete Confirmation)',
+      `क्या आप सच में ${sName} (${mName}) की यह दैनिक बिक्री रिपोर्ट डिलीट करना चाहते हैं?\n\nयह एंट्री हमेशा के लिए हट जाएगी।`,
+      [
+        { text: 'रद्द करें (Cancel)', style: 'cancel' },
+        {
+          text: 'हाँ, डिलीट करें (Delete)',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              setLoading(true);
+              await deleteDailySalesReport(item.id);
+              Alert.alert('सफलता', 'दैनिक बिक्री रिपोर्ट सफलतापूर्वक डिलीट कर दी गई है।');
+              await fetchData();
+            } catch (err) {
+              Alert.alert('त्रुटि', 'रिपोर्ट डिलीट करने में विफल: ' + (err.message || 'अज्ञात त्रुटि'));
+            } finally {
+              setLoading(false);
+            }
+          }
+        }
+      ]
+    );
   };
 
   const fetchMoreData = async () => {
@@ -1076,7 +1105,7 @@ export default function ReportsScreen() {
             <style>
               @page {
                 size: A4 portrait;
-                margin: 12mm 12mm 14mm 12mm;
+                margin: 7mm 8mm 8mm 8mm;
               }
               * {
                 box-sizing: border-box;
@@ -1089,15 +1118,15 @@ export default function ReportsScreen() {
                 margin: 0; 
                 color: #1E293B; 
                 background-color: #FFFFFF;
-                font-size: 12px;
-                line-height: 1.45;
+                font-size: 9.5px;
+                line-height: 1.28;
               }
 
               /* Corporate Header */
               .corp-header {
-                border-bottom: 3px solid #003C8F;
-                padding-bottom: 12px;
-                margin-bottom: 14px;
+                border-bottom: 2px solid #003C8F;
+                padding-bottom: 6px;
+                margin-bottom: 8px;
                 display: flex;
                 justify-content: space-between;
                 align-items: flex-end;
@@ -1109,25 +1138,25 @@ export default function ReportsScreen() {
                 display: inline-block;
                 background-color: #EA580C;
                 color: #FFFFFF;
-                font-size: 10px;
+                font-size: 8.5px;
                 font-weight: 800;
-                letter-spacing: 0.8px;
+                letter-spacing: 0.6px;
                 text-transform: uppercase;
-                padding: 2px 8px;
-                border-radius: 4px;
-                margin-bottom: 5px;
+                padding: 1.5px 6px;
+                border-radius: 3px;
+                margin-bottom: 3px;
               }
               .corp-title { 
-                font-size: 22px; 
+                font-size: 16px; 
                 font-weight: 900; 
                 color: #003C8F; 
                 margin: 0; 
                 letter-spacing: -0.3px;
               }
               .corp-subtitle { 
-                font-size: 12px; 
+                font-size: 9.5px; 
                 color: #64748B; 
-                margin-top: 3px; 
+                margin-top: 1px; 
                 font-weight: 500;
               }
               .corp-meta-block {
@@ -1137,31 +1166,31 @@ export default function ReportsScreen() {
                 background-color: #EFF6FF;
                 border: 1px solid #BFDBFE;
                 color: #1E40AF;
-                padding: 5px 12px;
-                border-radius: 6px;
+                padding: 3px 8px;
+                border-radius: 5px;
                 font-weight: 700;
-                font-size: 12px;
+                font-size: 10px;
                 display: inline-block;
               }
               .corp-timestamp {
-                font-size: 10px;
+                font-size: 8.5px;
                 color: #94A3B8;
-                margin-top: 4px;
+                margin-top: 2px;
               }
 
               /* Detailed Shift Audit Cards */
               .shift-audit-card {
                 background-color: #FFFFFF;
                 border: 1px solid #CBD5E1;
-                border-radius: 8px;
-                margin-bottom: 12px;
+                border-radius: 6px;
+                margin-bottom: 6px;
                 overflow: hidden;
                 page-break-inside: avoid;
               }
               .shift-card-header {
                 background-color: #F8FAFC;
                 border-bottom: 1px solid #E2E8F0;
-                padding: 7px 10px;
+                padding: 4px 8px;
                 display: flex;
                 justify-content: space-between;
                 align-items: center;
@@ -1169,185 +1198,184 @@ export default function ReportsScreen() {
               .shift-meter-table {
                 width: 100%;
                 border-collapse: collapse;
-                font-size: 10px;
+                font-size: 8.8px;
               }
               .shift-meter-table th {
                 background-color: #003C8F;
                 color: #FFFFFF;
-                padding: 5px 6px;
+                padding: 3px 5px;
                 font-weight: 700;
                 text-align: left;
-                font-size: 9.5px;
+                font-size: 8.5px;
                 border-bottom: 1px solid #002766;
               }
               .shift-meter-table td {
-                padding: 5px 6px;
+                padding: 3px 5px;
                 border-bottom: 1px solid #E2E8F0;
-                font-size: 10px;
+                font-size: 8.8px;
               }
               .shift-meter-total-row td {
                 background-color: #F1F5F9;
-                border-top: 1.5px solid #CBD5E1;
+                border-top: 1px solid #CBD5E1;
                 font-weight: 800;
               }
               .shift-settlement-box {
                 background-color: #FAFBFD;
                 border-top: 1px dashed #CBD5E1;
-                padding: 8px 10px;
+                padding: 4px 8px;
               }
               .shift-settlement-title {
-                font-size: 10px;
+                font-size: 8.5px;
                 font-weight: 800;
                 color: #003C8F;
                 text-transform: uppercase;
-                margin-bottom: 6px;
-                letter-spacing: 0.3px;
+                margin-bottom: 3px;
+                letter-spacing: 0.2px;
               }
               .shift-settlement-grid {
                 display: flex;
-                gap: 6px;
+                gap: 4px;
                 flex-wrap: wrap;
               }
               .shift-settle-item {
-                flex: 1 1 calc(25% - 6px);
+                flex: 1 1 calc(25% - 4px);
                 background-color: #FFFFFF;
                 border: 1px solid #E2E8F0;
-                border-radius: 6px;
-                padding: 5px 7px;
-                min-width: 130px;
+                border-radius: 4px;
+                padding: 3px 5px;
+                min-width: 100px;
               }
               .shift-settle-item .label {
                 display: block;
-                font-size: 8.5px;
+                font-size: 7.5px;
                 color: #64748B;
                 font-weight: 700;
                 text-transform: uppercase;
               }
               .shift-settle-item .val {
                 display: block;
-                font-size: 12px;
+                font-size: 10px;
                 font-weight: 800;
                 color: #0F172A;
                 margin-top: 1px;
               }
               .shift-settle-item .sub {
-                font-size: 8.5px;
+                font-size: 7.8px;
                 color: #475569;
-                margin-top: 2px;
-                line-height: 1.3;
+                margin-top: 1px;
+                line-height: 1.2;
                 word-break: break-word;
               }
               .shift-reconcile-bar {
-                margin-top: 6px;
+                margin-top: 4px;
                 background-color: #FFFFFF;
                 border: 1px solid #CBD5E1;
-                border-radius: 6px;
-                padding: 5px 8px;
+                border-radius: 4px;
+                padding: 3px 6px;
                 display: flex;
                 justify-content: space-between;
                 align-items: center;
-                font-size: 10px;
+                font-size: 8.8px;
               }
 
               /* KPI Cards Grid */
               .kpi-grid {
                 display: flex;
-                gap: 10px;
-                margin-bottom: 14px;
+                gap: 6px;
+                margin-bottom: 8px;
               }
               .kpi-card {
                 flex: 1;
                 background-color: #F8FAFC;
                 border: 1px solid #E2E8F0;
-                border-radius: 8px;
-                padding: 10px 12px;
-                box-shadow: 0 1px 2px rgba(0,0,0,0.02);
+                border-radius: 6px;
+                padding: 6px 8px;
               }
               .kpi-card.highlight-petrol {
-                border-top: 3px solid #EA580C;
+                border-top: 2.5px solid #EA580C;
               }
               .kpi-card.highlight-diesel {
-                border-top: 3px solid #0284C7;
+                border-top: 2.5px solid #0284C7;
               }
               .kpi-card.highlight-revenue {
-                border-top: 3px solid #003C8F;
+                border-top: 2.5px solid #003C8F;
               }
               .kpi-card.highlight-variance {
-                border-top: 3px solid ${isNetBalanced ? '#059669' : (isNetShortage ? '#DC2626' : '#16A34A')};
+                border-top: 2.5px solid ${isNetBalanced ? '#059669' : (isNetShortage ? '#DC2626' : '#16A34A')};
               }
               .kpi-label {
-                font-size: 10px;
+                font-size: 8.5px;
                 font-weight: 700;
                 color: #64748B;
                 text-transform: uppercase;
-                letter-spacing: 0.5px;
-                margin-bottom: 4px;
+                letter-spacing: 0.3px;
+                margin-bottom: 2px;
               }
               .kpi-val {
-                font-size: 18px;
+                font-size: 14px;
                 font-weight: 900;
                 color: #0F172A;
               }
               .kpi-sub {
-                font-size: 9.5px;
+                font-size: 8px;
                 color: #64748B;
-                margin-top: 2px;
+                margin-top: 1px;
               }
 
               /* Section Card */
               .section-card {
                 background-color: #FFFFFF;
                 border: 1px solid #CBD5E1;
-                border-radius: 8px;
-                margin-bottom: 14px;
+                border-radius: 6px;
+                margin-bottom: 8px;
                 overflow: hidden;
                 page-break-inside: avoid;
               }
               .section-header {
                 background-color: #F1F5F9;
                 border-bottom: 1px solid #CBD5E1;
-                padding: 8px 12px;
+                padding: 5px 8px;
                 display: flex;
                 justify-content: space-between;
                 align-items: center;
               }
               .section-header-title {
-                font-size: 12px;
+                font-size: 10px;
                 font-weight: 800;
                 color: #003C8F;
                 text-transform: uppercase;
-                letter-spacing: 0.5px;
+                letter-spacing: 0.3px;
                 margin: 0;
               }
               .section-badge {
-                font-size: 10px;
+                font-size: 8.5px;
                 font-weight: 700;
                 background-color: #E2E8F0;
                 color: #334155;
-                padding: 2px 8px;
-                border-radius: 10px;
+                padding: 1.5px 6px;
+                border-radius: 8px;
               }
 
               /* Modern Tables */
               table.data-table {
                 width: 100%;
                 border-collapse: collapse;
-                font-size: 11px;
+                font-size: 9px;
               }
               table.data-table th {
                 background-color: #003C8F;
                 color: #FFFFFF;
-                padding: 8px 10px;
+                padding: 4px 6px;
                 font-weight: 700;
                 text-align: left;
-                font-size: 10.5px;
-                letter-spacing: 0.3px;
-                border-bottom: 2px solid #002766;
+                font-size: 8.8px;
+                letter-spacing: 0.2px;
+                border-bottom: 1.5px solid #002766;
               }
               table.data-table td {
-                padding: 8px 10px;
+                padding: 4px 6px;
                 border-bottom: 1px solid #E2E8F0;
-                font-size: 11px;
+                font-size: 9px;
               }
               table.data-table tr:nth-child(even) {
                 background-color: #F8FAFC;
@@ -1355,78 +1383,78 @@ export default function ReportsScreen() {
               table.data-table tr.total-row td {
                 background-color: #F1F5F9;
                 font-weight: 800;
-                border-top: 2px solid #CBD5E1;
-                border-bottom: 2px solid #CBD5E1;
+                border-top: 1.5px solid #CBD5E1;
+                border-bottom: 1.5px solid #CBD5E1;
                 color: #0F172A;
               }
 
-              /* Payment Ledger Grid */
+              /* Payment Ledger Grid (5 columns per row for compact 2-row layout) */
               .payment-ledger-grid {
                 display: flex;
                 flex-wrap: wrap;
-                padding: 10px 12px;
-                gap: 10px;
+                padding: 6px 8px;
+                gap: 6px;
               }
               .payment-pill {
-                flex: 1 1 calc(33.333% - 10px);
+                flex: 1 1 calc(20% - 6px);
                 background-color: #F8FAFC;
                 border: 1px solid #E2E8F0;
-                border-radius: 6px;
-                padding: 8px 10px;
+                border-radius: 5px;
+                padding: 4px 6px;
               }
               .payment-pill-title {
-                font-size: 10px;
+                font-size: 8px;
                 font-weight: 700;
                 color: #64748B;
                 text-transform: uppercase;
               }
               .payment-pill-amount {
-                font-size: 15px;
+                font-size: 11.5px;
                 font-weight: 800;
                 color: #0F172A;
-                margin-top: 2px;
+                margin-top: 1px;
               }
               .payment-pill-sub {
-                font-size: 9px;
+                font-size: 7.5px;
                 color: #94A3B8;
               }
 
               /* Sign-off Block */
               .signoff-section {
-                margin-top: 22px;
-                padding-top: 14px;
+                margin-top: 10px;
+                padding-top: 8px;
                 border-top: 1px solid #CBD5E1;
                 page-break-inside: avoid;
               }
               .signoff-grid {
                 display: flex;
                 justify-content: space-between;
-                gap: 20px;
-                margin-top: 40px;
+                gap: 14px;
+                margin-top: 22px;
               }
               .signoff-box {
                 flex: 1;
                 text-align: center;
-                border-top: 1.5px dashed #64748B;
-                padding-top: 6px;
+                border-top: 1px dashed #64748B;
+                padding-top: 4px;
               }
               .signoff-role {
-                font-size: 11px;
+                font-size: 9.5px;
                 font-weight: 800;
                 color: #0F172A;
               }
               .signoff-note {
-                font-size: 9.5px;
+                font-size: 8px;
                 color: #64748B;
-                margin-top: 2px;
+                margin-top: 1px;
               }
 
               .footer-disclaimer {
                 text-align: center;
-                font-size: 9.5px;
+                font-size: 8px;
                 color: #94A3B8;
-                margin-top: 18px;
-                padding-top: 10px;
+                margin-top: 8px;
+                padding-top: 6px;
                 border-top: 1px solid #E2E8F0;
               }
             </style>
@@ -2512,14 +2540,24 @@ export default function ReportsScreen() {
               )}
             </View>
 
-            {/* Individual PDF Receipt Download */}
-            <TouchableOpacity 
-              style={styles.downloadPdfBtn}
-              onPress={() => handleDownloadReportPdf(item)}
-            >
-              <Icon name="document-text-outline" size={18} color="#003C8F" />
-              <Text style={styles.downloadPdfBtnText}>Download Shift Receipt PDF</Text>
-            </TouchableOpacity>
+            {/* Action Buttons: Download PDF & Delete Entry */}
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
+              <TouchableOpacity 
+                style={[styles.downloadPdfBtn, { flex: 1, marginTop: 0 }]}
+                onPress={() => handleDownloadReportPdf(item)}
+              >
+                <Icon name="document-text-outline" size={16} color="#003C8F" />
+                <Text style={styles.downloadPdfBtnText}>Receipt PDF</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity 
+                style={styles.deleteReportBtn}
+                onPress={() => handleDeleteReport(item)}
+              >
+                <Icon name="trash-outline" size={16} color="#DC2626" />
+                <Text style={styles.deleteReportBtnText}>डिलीट करें</Text>
+              </TouchableOpacity>
+            </View>
           </View>
         )}
       </View>
@@ -3639,6 +3677,23 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: 'bold',
     color: '#003C8F',
+    marginLeft: 6
+  },
+  deleteReportBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1.5,
+    borderColor: '#DC2626',
+    borderRadius: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 9
+  },
+  deleteReportBtnText: {
+    fontSize: 12,
+    fontWeight: 'bold',
+    color: '#DC2626',
     marginLeft: 6
   },
 

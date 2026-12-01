@@ -25,7 +25,10 @@ import {
   getStaffMonthlyAttendance,
   syncAndConsolidateTanks,
   updateTankStockManual,
-  cleanupOldDailyPhotos
+  cleanupOldDailyPhotos,
+  saveFuelRates,
+  subscribeFuelRates,
+  getFuelRates
 } from '../../../services/dbServices';
 import { AuthContext } from '../../../context/AuthContext';
 import TankStockCard from '../../../components/TankStockCard';
@@ -66,6 +69,13 @@ export default function OwnerDashboardScreen({ navigation }) {
   const [editTank2Liters, setEditTank2Liters] = useState('');
   const [editTank2Dip, setEditTank2Dip] = useState('');
   const [savingStockEdit, setSavingStockEdit] = useState(false);
+
+  // Fuel Rates State (Petrol & Diesel Selling Prices set by Admin)
+  const [fuelRates, setFuelRates] = useState({ petrolRate: 101.65, dieselRate: 95.15 });
+  const [showRateEditModal, setShowRateEditModal] = useState(false);
+  const [editPetrolRate, setEditPetrolRate] = useState('');
+  const [editDieselRate, setEditDieselRate] = useState('');
+  const [savingFuelRates, setSavingFuelRates] = useState(false);
   
   // UI & Filter States
   const [timeFilter, setTimeFilter] = useState('today'); // 'today', 'yesterday', 'week', 'month'
@@ -227,6 +237,13 @@ export default function OwnerDashboardScreen({ navigation }) {
       console.warn("Firestore snapshot error (daily_pump_photos):", error.message);
     });
 
+    // 9. Live Fuel Rates Listener (Admin Selling Prices)
+    const unsubRates = subscribeFuelRates((rates) => {
+      if (rates) {
+        setFuelRates(rates);
+      }
+    });
+
     return () => {
       unsubTanks();
       unsubUsers();
@@ -236,6 +253,7 @@ export default function OwnerDashboardScreen({ navigation }) {
       unsubEdit();
       unsubSalary();
       unsubPhotos();
+      if (unsubRates) unsubRates();
     };
   }, []);
 
@@ -1007,7 +1025,8 @@ export default function OwnerDashboardScreen({ navigation }) {
       stock: Math.max(0, parseFloat(t1FromDb?.petrolStock !== undefined ? t1FromDb.petrolStock : (t1FromDb?.stock !== undefined ? t1FromDb.stock : 0)) || 0),
       capacity: t1FromDb?.petrolCapacity || t1FromDb?.capacity || 20000,
       lastTestingReturned: t1FromDb?.lastTestingReturned || 5,
-      dipReading: t1FromDb?.dipReading || null
+      dipReading: t1FromDb?.dipReading || null,
+      fuelRate: fuelRates.petrolRate || 101.65
     };
 
     const tank2 = {
@@ -1018,11 +1037,62 @@ export default function OwnerDashboardScreen({ navigation }) {
       stock: Math.max(0, parseFloat(t2FromDb?.dieselStock !== undefined ? t2FromDb.dieselStock : (t2FromDb?.stock !== undefined ? t2FromDb.stock : 0)) || 0),
       capacity: t2FromDb?.dieselCapacity || t2FromDb?.capacity || 20000,
       lastTestingReturned: t2FromDb?.lastTestingReturned || 5,
-      dipReading: t2FromDb?.dipReading || null
+      dipReading: t2FromDb?.dipReading || null,
+      fuelRate: fuelRates.dieselRate || 95.15
     };
 
     return [tank1, tank2];
-  }, [tanks]);
+  }, [tanks, fuelRates]);
+
+  // Open Admin Fuel Rates Edit Modal
+  const handleOpenRateEdit = (preferredFuel) => {
+    setEditPetrolRate(fuelRates.petrolRate ? String(fuelRates.petrolRate) : '101.65');
+    setEditDieselRate(fuelRates.dieselRate ? String(fuelRates.dieselRate) : '95.15');
+    setShowRateEditModal(true);
+  };
+
+  // Save Admin Fuel Rates
+  const handleSaveFuelRates = async () => {
+    const pRate = parseFloat(editPetrolRate);
+    const dRate = parseFloat(editDieselRate);
+
+    if (isNaN(pRate) || pRate <= 0) {
+      Toast.show({ 
+        type: 'error', 
+        text1: 'अमान्य पेट्रोल दर', 
+        text2: 'कृपया सही पेट्रोल दर (₹/L) दर्ज करें।' 
+      });
+      return;
+    }
+    if (isNaN(dRate) || dRate <= 0) {
+      Toast.show({ 
+        type: 'error', 
+        text1: 'अमान्य डीजल दर', 
+        text2: 'कृपया सही डीजल दर (₹/L) दर्ज करें।' 
+      });
+      return;
+    }
+
+    setSavingFuelRates(true);
+    try {
+      await saveFuelRates({
+        petrolRate: pRate,
+        dieselRate: dRate,
+        updatedBy: 'Owner / Admin'
+      });
+
+      Toast.show({ 
+        type: 'success', 
+        text1: 'ईंधन दर अपडेट हुई ✅', 
+        text2: `पेट्रोल: ₹${pRate.toFixed(2)}/L • डीजल: ₹${dRate.toFixed(2)}/L (स्टाफ ऐप में फिक्स हुआ)` 
+      });
+      setShowRateEditModal(false);
+    } catch (err) {
+      Toast.show({ type: 'error', text1: 'Error', text2: err.message });
+    } finally {
+      setSavingFuelRates(false);
+    }
+  };
 
   // Open Admin Stock Edit Modal
   const handleOpenStockEdit = (targetTankId) => {
@@ -1090,7 +1160,9 @@ export default function OwnerDashboardScreen({ navigation }) {
         capacity={item.capacity}
         lastTestingReturned={item.lastTestingReturned}
         dipReading={item.dipReading}
+        fuelRate={item.fuelRate}
         onEdit={() => handleOpenStockEdit(item.id)}
+        onEditRate={() => handleOpenRateEdit(item.fuelType)}
       />
     </View>
   );
@@ -1586,6 +1658,70 @@ export default function OwnerDashboardScreen({ navigation }) {
         renderItem={renderTank}
         contentContainerStyle={{ paddingBottom: 10 }}
       />
+
+      {/* 6B. Today's Fuel Selling Rates (Admin Fixed Prices for Staff) */}
+      <View style={styles.fuelRatesCard}>
+        <View style={styles.fuelRatesHeader}>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <Icon name="pricetags" size={17} color="#003C8F" style={{ marginRight: 6 }} />
+            <Text style={styles.fuelRatesTitle}>ईंधन बिक्री दर (Today's Fuel Rates)</Text>
+          </View>
+          <TouchableOpacity 
+            style={styles.fuelRatesEditBtn}
+            onPress={() => handleOpenRateEdit()}
+            activeOpacity={0.8}
+          >
+            <Icon name="create-outline" size={14} color="#003C8F" style={{ marginRight: 4 }} />
+            <Text style={styles.fuelRatesEditBtnText}>रेट अपडेट करें</Text>
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.fuelRatesGrid}>
+          {/* Petrol Rate */}
+          <TouchableOpacity 
+            style={[styles.fuelRateItem, { borderColor: '#FED7AA', backgroundColor: '#FFF7ED' }]}
+            onPress={() => handleOpenRateEdit('Petrol')}
+            activeOpacity={0.8}
+          >
+            <View style={styles.fuelRateItemTop}>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Icon name="flame" size={16} color="#E65100" style={{ marginRight: 4 }} />
+                <Text style={[styles.fuelRateFuelName, { color: '#C2410C' }]}>Petrol (MS)</Text>
+              </View>
+              <View style={[styles.fuelRateLockedBadge, { backgroundColor: '#FFEDD5' }]}>
+                <Icon name="lock-closed" size={10} color="#9A3412" style={{ marginRight: 3 }} />
+                <Text style={{ fontSize: 10, fontWeight: '700', color: '#9A3412' }}>Staff Locked</Text>
+              </View>
+            </View>
+            <Text style={[styles.fuelRateValue, { color: '#9A3412' }]}>
+              ₹{fuelRates.petrolRate ? parseFloat(fuelRates.petrolRate).toFixed(2) : '101.65'}
+              <Text style={styles.fuelRateUnit}> / L</Text>
+            </Text>
+          </TouchableOpacity>
+
+          {/* Diesel Rate */}
+          <TouchableOpacity 
+            style={[styles.fuelRateItem, { borderColor: '#BFDBFE', backgroundColor: '#EFF6FF' }]}
+            onPress={() => handleOpenRateEdit('Diesel')}
+            activeOpacity={0.8}
+          >
+            <View style={styles.fuelRateItemTop}>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Icon name="water" size={16} color="#003C8F" style={{ marginRight: 4 }} />
+                <Text style={[styles.fuelRateFuelName, { color: '#0369A1' }]}>Diesel (HSD)</Text>
+              </View>
+              <View style={[styles.fuelRateLockedBadge, { backgroundColor: '#DBEAFE' }]}>
+                <Icon name="lock-closed" size={10} color="#1E40AF" style={{ marginRight: 3 }} />
+                <Text style={{ fontSize: 10, fontWeight: '700', color: '#1E40AF' }}>Staff Locked</Text>
+              </View>
+            </View>
+            <Text style={[styles.fuelRateValue, { color: '#0369A1' }]}>
+              ₹{fuelRates.dieselRate ? parseFloat(fuelRates.dieselRate).toFixed(2) : '95.15'}
+              <Text style={styles.fuelRateUnit}> / L</Text>
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
 
       {/* 7. Dispenser Machines & Live Meters Overview */}
       <View style={styles.sectionCard}>
@@ -2281,6 +2417,87 @@ export default function OwnerDashboardScreen({ navigation }) {
             <ActivityIndicator size="small" color="#fff" />
           ) : (
             <Text style={styles.stockModalSaveBtnText}>सुधार सेव करें (Save)</Text>
+          )}
+        </TouchableOpacity>
+      </View>
+    </ScrollableModal>
+
+    {/* Admin Fuel Selling Rates Edit Modal */}
+    <ScrollableModal
+      visible={showRateEditModal}
+      onRequestClose={() => setShowRateEditModal(false)}
+    >
+      <View style={styles.stockModalHeader}>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <Icon name="pricetags-outline" size={20} color="#003C8F" style={{ marginRight: 6 }} />
+          <Text style={styles.stockModalTitle}>ईंधन दर अपडेट (Admin Rate Settings)</Text>
+        </View>
+        <TouchableOpacity onPress={() => setShowRateEditModal(false)}>
+          <Icon name="close" size={24} color="#64748B" />
+        </TouchableOpacity>
+      </View>
+
+      <Text style={styles.stockModalSubTitle}>
+        यहाँ सेट किया गया पेट्रोल व डीजल का रेट तुरंत स्टाफ ऐप में फिक्स (लॉक) हो जाएगा। स्टाफ इसे बदल नहीं पाएगा।
+      </Text>
+
+      {/* Petrol Rate Input */}
+      <View style={[styles.stockModalEditBlock, { borderColor: '#FED7AA', backgroundColor: '#FFF7ED' }]}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+          <Text style={[styles.stockModalEditBlockTitle, { color: '#C2410C', marginBottom: 0 }]}>
+            ⛽ Petrol (MS) रेट (₹/L)
+          </Text>
+          <View style={{ backgroundColor: '#FFEDD5', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 }}>
+            <Text style={{ fontSize: 11, fontWeight: '700', color: '#9A3412' }}>Tank 1</Text>
+          </View>
+        </View>
+        <TextInput
+          style={styles.stockModalInput}
+          value={editPetrolRate}
+          onChangeText={setEditPetrolRate}
+          keyboardType="numeric"
+          placeholder="उदा. 101.65"
+        />
+      </View>
+
+      {/* Diesel Rate Input */}
+      <View style={[styles.stockModalEditBlock, { borderColor: '#BFDBFE', backgroundColor: '#EFF6FF', marginTop: 12 }]}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+          <Text style={[styles.stockModalEditBlockTitle, { color: '#003C8F', marginBottom: 0 }]}>
+            🛢️ Diesel (HSD) रेट (₹/L)
+          </Text>
+          <View style={{ backgroundColor: '#DBEAFE', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 }}>
+            <Text style={{ fontSize: 11, fontWeight: '700', color: '#1E40AF' }}>Tank 2</Text>
+          </View>
+        </View>
+        <TextInput
+          style={styles.stockModalInput}
+          value={editDieselRate}
+          onChangeText={setEditDieselRate}
+          keyboardType="numeric"
+          placeholder="उदा. 95.15"
+        />
+      </View>
+
+      {/* Action Buttons */}
+      <View style={styles.stockModalBtnRow}>
+        <TouchableOpacity
+          style={styles.stockModalCancelBtn}
+          onPress={() => setShowRateEditModal(false)}
+          activeOpacity={0.7}
+        >
+          <Text style={styles.stockModalCancelBtnText}>रद्द करें</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.stockModalSaveBtn}
+          onPress={handleSaveFuelRates}
+          disabled={savingFuelRates}
+          activeOpacity={0.8}
+        >
+          {savingFuelRates ? (
+            <ActivityIndicator size="small" color="#fff" />
+          ) : (
+            <Text style={styles.stockModalSaveBtnText}>रेट सेव करें (Save)</Text>
           )}
         </TouchableOpacity>
       </View>
@@ -3748,6 +3965,84 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     fontWeight: '700',
     color: '#003C8F'
+  },
+
+  // Fuel Rates Card near Tank Stock
+  fuelRatesCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 14,
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 4,
+  },
+  fuelRatesHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+  },
+  fuelRatesTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  fuelRatesEditBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#EFF6FF',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#003C8F',
+  },
+  fuelRatesEditBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#003C8F',
+  },
+  fuelRatesGrid: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  fuelRateItem: {
+    flex: 1,
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1.5,
+  },
+  fuelRateItemTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 6,
+  },
+  fuelRateFuelName: {
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  fuelRateLockedBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+    borderRadius: 4,
+  },
+  fuelRateValue: {
+    fontSize: 20,
+    fontWeight: '900',
+    letterSpacing: 0.3,
+  },
+  fuelRateUnit: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#64748B',
   },
 
   // Admin Direct Stock Edit Modal

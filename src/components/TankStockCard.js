@@ -36,7 +36,9 @@ export default function TankStockCard({
   petrolStock, 
   dieselStock,
   dipReading,
-  onEdit
+  onEdit,
+  fuelRate,
+  onEditRate
 }) {
   // Determine whether this card is strictly Petrol (Tank 1) or Diesel (Tank 2)
   const isDiesel = fuelType?.toLowerCase() === 'diesel' || 
@@ -119,6 +121,23 @@ export default function TankStockCard({
             <Text style={styles.dipReadingText}>
               📏 Dip: <Text style={{ fontWeight: '700', color: themeColor }}>{dipReading}</Text>
             </Text>
+          ) : null}
+
+          {fuelRate !== undefined && fuelRate !== null && Number(fuelRate) > 0 ? (
+            <TouchableOpacity 
+              style={[styles.rateBadge, { backgroundColor: bgTint, borderColor: themeColor }]}
+              onPress={onEditRate ? () => onEditRate(isDiesel ? 'Diesel' : 'Petrol') : undefined}
+              disabled={!onEditRate}
+              activeOpacity={0.7}
+            >
+              <Icon name="pricetag" size={12} color={themeColor} style={{ marginRight: 4 }} />
+              <Text style={[styles.rateBadgeText, { color: themeColor }]}>
+                रेट: ₹{parseFloat(fuelRate).toFixed(2)}/L
+              </Text>
+              {onEditRate && (
+                <Icon name="pencil" size={11} color={themeColor} style={{ marginLeft: 4 }} />
+              )}
+            </TouchableOpacity>
           ) : null}
           
           <View style={[styles.statusBadge, { backgroundColor: bgTint }]}>
@@ -277,5 +296,19 @@ const styles = StyleSheet.create({
   statusText: {
     fontSize: 11.5,
     fontWeight: 'bold',
+  },
+  rateBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    borderWidth: 1,
+    marginBottom: 8,
+  },
+  rateBadgeText: {
+    fontSize: 12,
+    fontWeight: '800',
   },
 });

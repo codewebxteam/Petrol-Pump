@@ -2,8 +2,9 @@ import React, { useState } from 'react';
 import { TextInput, Text, View, StyleSheet, TouchableOpacity } from 'react-native';
 import Icon from '@expo/vector-icons/Ionicons';
 
-export default function CustomInput({ label, error, style, inputStyle, secureTextEntry, leftIcon, ...props }) {
+export default function CustomInput({ label, error, style, inputStyle, secureTextEntry, leftIcon, rightIcon, ...props }) {
   const [isSecure, setIsSecure] = useState(secureTextEntry);
+  const isReadOnly = props.editable === false;
 
   return (
     <View style={[styles.container, style]}>
@@ -18,14 +19,20 @@ export default function CustomInput({ label, error, style, inputStyle, secureTex
           style={[
             styles.input,
             error ? styles.inputError : null,
+            isReadOnly ? styles.inputDisabled : null,
             inputStyle,
-            secureTextEntry && { paddingRight: 45 }, // Leave space for eye icon
+            (secureTextEntry || rightIcon) && { paddingRight: 45 }, // Leave space for eye or right icon
             leftIcon && { paddingLeft: 45 } // Leave space for left icon
           ]}
           placeholderTextColor="#64748B"
           secureTextEntry={isSecure}
           {...props}
         />
+        {rightIcon && !secureTextEntry && (
+          <View style={styles.rightIconContainer}>
+            <Icon name={rightIcon} size={18} color="#64748B" />
+          </View>
+        )}
         {secureTextEntry && (
           <TouchableOpacity 
             style={styles.eyeIcon} 
@@ -78,6 +85,17 @@ const styles = StyleSheet.create({
   },
   inputError: {
     borderColor: '#d32f2f',
+  },
+  inputDisabled: {
+    backgroundColor: '#F1F5F9',
+    borderColor: '#CBD5E1',
+    color: '#334155',
+  },
+  rightIconContainer: {
+    position: 'absolute',
+    right: 15,
+    height: '100%',
+    justifyContent: 'center',
   },
   eyeIcon: {
     position: 'absolute',

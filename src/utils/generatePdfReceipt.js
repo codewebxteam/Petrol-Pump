@@ -98,13 +98,13 @@ export const generatePdfHtml = (data) => {
 
   const digitalRowsHtml = resolvedDigitalEntries
     .filter(e => parseFloat(e.amount) > 0)
-    .map(e => `<tr><td style="padding:4px 8px;border-bottom:1px solid #eee;color:#555;">${e.name}</td><td style="padding:4px 8px;border-bottom:1px solid #eee;text-align:right;font-weight:600;">₹${parseFloat(e.amount).toFixed(0)}</td></tr>`)
+    .map(e => `<tr><td style="padding:2.5px 6px;border-bottom:1px solid #eee;color:#555;">${e.name}</td><td style="padding:2.5px 6px;border-bottom:1px solid #eee;text-align:right;font-weight:600;">₹${parseFloat(e.amount).toFixed(0)}</td></tr>`)
     .join('');
 
   // Udhari entries HTML rows
   const udhariRowsHtml = (udhariBreakdown || [])
     .filter(e => (e.name || '').trim() && parseFloat(e.amount) > 0)
-    .map(e => `<tr><td style="padding:4px 8px;border-bottom:1px solid #eee;color:#555;">${e.name}</td><td style="padding:4px 8px;border-bottom:1px solid #eee;text-align:right;font-weight:600;">₹${parseFloat(e.amount).toFixed(0)}</td></tr>`)
+    .map(e => `<tr><td style="padding:2.5px 6px;border-bottom:1px solid #eee;color:#555;">${e.name}</td><td style="padding:2.5px 6px;border-bottom:1px solid #eee;text-align:right;font-weight:600;">₹${parseFloat(e.amount).toFixed(0)}</td></tr>`)
     .join('');
 
   // Expense entries HTML rows
@@ -114,20 +114,20 @@ export const generatePdfHtml = (data) => {
       const label = e.type === 'salary' 
         ? `💼 वेतन / एडवांस (${e.salesmanName || 'Staff'})`
         : (e.reason || 'खर्चा');
-      return `<tr><td style="padding:4px 8px;border-bottom:1px solid #eee;color:#555;">${label}</td><td style="padding:4px 8px;border-bottom:1px solid #eee;text-align:right;font-weight:600;">₹${parseFloat(e.amount).toFixed(0)}</td></tr>`;
+      return `<tr><td style="padding:2.5px 6px;border-bottom:1px solid #eee;color:#555;">${label}</td><td style="padding:2.5px 6px;border-bottom:1px solid #eee;text-align:right;font-weight:600;">₹${parseFloat(e.amount).toFixed(0)}</td></tr>`;
     })
     .join('');
 
   // Mobil entries HTML rows
   const mobilRowsHtml = (mobilEntries || [])
     .filter(e => parseFloat(e.amount) > 0)
-    .map(e => `<tr><td style="padding:4px 8px;border-bottom:1px solid #eee;color:#333;">${e.packSize || e.name || 'मोबिल'}</td><td style="padding:4px 8px;border-bottom:1px solid #eee;text-align:center;color:#555;">${e.quantity || 1} Pcs</td><td style="padding:4px 8px;border-bottom:1px solid #eee;text-align:right;font-weight:600;">₹${parseFloat(e.amount).toFixed(2)}</td></tr>`)
+    .map(e => `<tr><td style="padding:2.5px 6px;border-bottom:1px solid #eee;color:#333;">${e.packSize || e.name || 'मोबिल'}</td><td style="padding:2.5px 6px;border-bottom:1px solid #eee;text-align:center;color:#555;">${e.quantity || 1} Pcs</td><td style="padding:2.5px 6px;border-bottom:1px solid #eee;text-align:right;font-weight:600;">₹${parseFloat(e.amount).toFixed(2)}</td></tr>`)
     .join('');
 
   // Udhari return entries HTML rows
   const udhariReturnRowsHtml = (udhariReturnEntries || [])
     .filter(e => parseFloat(e.amountReturned) > 0)
-    .map(e => `<tr><td style="padding:4px 8px;border-bottom:1px solid #eee;color:#555;">${e.customerName}</td><td style="padding:4px 8px;border-bottom:1px solid #eee;text-align:right;font-weight:600;">₹${parseFloat(e.amountReturned).toFixed(0)}</td></tr>`)
+    .map(e => `<tr><td style="padding:2.5px 6px;border-bottom:1px solid #eee;color:#555;">${e.customerName}</td><td style="padding:2.5px 6px;border-bottom:1px solid #eee;text-align:right;font-weight:600;">₹${parseFloat(e.amountReturned).toFixed(0)}</td></tr>`)
     .join('');
 
   return `<!DOCTYPE html>
@@ -136,143 +136,158 @@ export const generatePdfHtml = (data) => {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <style>
-    * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { font-family: 'Helvetica Neue', Arial, sans-serif; background: #fff; color: #1a1a1a; font-size: 13px; }
-    .page { max-width: 700px; margin: 0 auto; padding: 20px; }
+    @page { size: A4 portrait; margin: 7mm 9mm; }
+    * { margin: 0; padding: 0; box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body { font-family: 'Helvetica Neue', Arial, sans-serif; background: #fff; color: #1a1a1a; font-size: 10.5px; line-height: 1.3; }
+    .page { width: 100%; max-width: 760px; margin: 0 auto; }
     
     .header { 
       background: linear-gradient(135deg, #003C8F 0%, #0052CC 100%);
       color: white; 
-      padding: 20px 24px; 
-      border-radius: 12px; 
-      margin-bottom: 16px;
-      position: relative;
-      overflow: hidden;
+      padding: 10px 14px; 
+      border-radius: 8px; 
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
     }
-    .header::after {
-      content: '';
-      position: absolute;
-      top: -30px; right: -30px;
-      width: 120px; height: 120px;
-      background: rgba(255,255,255,0.08);
-      border-radius: 50%;
-    }
-    .header-title { font-size: 20px; font-weight: 900; letter-spacing: 0.5px; }
-    .header-sub { font-size: 12px; opacity: 0.85; margin-top: 4px; }
+    .header-title { font-size: 16px; font-weight: 900; letter-spacing: 0.3px; }
+    .header-sub { font-size: 10px; opacity: 0.9; margin-top: 2px; }
     .header-badge { 
       display: inline-block;
-      background: rgba(255,111,0,0.9);
+      background: rgba(255,111,0,0.95);
       color: white;
-      padding: 3px 10px;
-      border-radius: 12px;
-      font-size: 11px;
+      padding: 3px 9px;
+      border-radius: 10px;
+      font-size: 9.5px;
       font-weight: 700;
-      margin-top: 8px;
     }
 
     .info-row {
       display: flex;
       justify-content: space-between;
       background: #F8FAFC;
-      padding: 12px 16px;
-      border-radius: 10px;
-      margin-bottom: 12px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      margin-bottom: 8px;
       border: 1px solid #E2E8F0;
     }
     .info-item { text-align: center; }
-    .info-label { font-size: 10px; color: #64748B; text-transform: uppercase; font-weight: 700; }
-    .info-value { font-size: 14px; font-weight: 800; color: #1E293B; margin-top: 2px; }
+    .info-label { font-size: 8.5px; color: #64748B; text-transform: uppercase; font-weight: 700; }
+    .info-value { font-size: 11px; font-weight: 800; color: #1E293B; margin-top: 1px; }
 
     .section { 
       background: #fff; 
       border: 1px solid #E2E8F0; 
-      border-radius: 10px; 
-      padding: 14px 16px; 
-      margin-bottom: 12px; 
+      border-radius: 8px; 
+      padding: 8px 10px; 
+      margin-bottom: 8px; 
     }
     .section-title { 
-      font-size: 13px; 
+      font-size: 11px; 
       font-weight: 800; 
       color: #003C8F; 
-      margin-bottom: 10px;
-      padding-bottom: 6px;
-      border-bottom: 2px solid #E2E8F0;
+      margin-bottom: 6px;
+      padding-bottom: 4px;
+      border-bottom: 1.5px solid #E2E8F0;
+    }
+
+    .fuel-grid {
+      display: flex;
+      gap: 10px;
+    }
+    .fuel-col {
+      flex: 1;
+      border: 1px solid #E2E8F0;
+      border-radius: 6px;
+      padding: 6px 8px;
+      background: #FAFBFD;
     }
 
     table { width: 100%; border-collapse: collapse; }
     th { 
       background: #F1F5F9; 
-      padding: 6px 8px; 
+      padding: 3.5px 6px; 
       text-align: left; 
-      font-size: 11px; 
+      font-size: 9.5px; 
       font-weight: 700; 
       color: #475569;
-      border-bottom: 2px solid #CBD5E1;
+      border-bottom: 1.5px solid #CBD5E1;
     }
     th:last-child { text-align: right; }
-    td { padding: 5px 8px; border-bottom: 1px solid #F1F5F9; font-size: 12px; }
+    td { padding: 3px 6px; border-bottom: 1px solid #F1F5F9; font-size: 10px; }
     td:last-child { text-align: right; }
 
     .fuel-header { 
       display: flex; 
       align-items: center; 
-      margin-bottom: 8px; 
+      margin-bottom: 4px; 
     }
     .fuel-dot { 
-      width: 10px; height: 10px; 
+      width: 8px; height: 8px; 
       border-radius: 50%; 
-      margin-right: 8px; 
+      margin-right: 6px; 
     }
-    .fuel-name { font-size: 14px; font-weight: 800; }
+    .fuel-name { font-size: 11px; font-weight: 800; }
 
     .total-row { 
       background: #F0F9FF; 
-      padding: 10px 16px; 
-      border-radius: 8px; 
-      margin-top: 8px;
+      padding: 6px 10px; 
+      border-radius: 6px; 
+      margin-top: 6px;
       display: flex;
       justify-content: space-between;
       align-items: center;
     }
-    .total-label { font-size: 13px; font-weight: 700; color: #475569; }
-    .total-value { font-size: 18px; font-weight: 900; color: #003C8F; }
+    .total-label { font-size: 10.5px; font-weight: 700; color: #475569; }
+    .total-value { font-size: 13px; font-weight: 900; color: #003C8F; }
 
     .shortage-box {
-      padding: 10px 16px;
-      border-radius: 8px;
-      margin-top: 8px;
+      padding: 6px 10px;
+      border-radius: 6px;
+      margin-top: 6px;
       display: flex;
       justify-content: space-between;
       align-items: center;
       font-weight: 900;
-      font-size: 14px;
+      font-size: 11.5px;
     }
     .shortage { background: #FEF2F2; color: #DC2626; border: 1px solid #FECACA; }
     .excess { background: #F0FDF4; color: #16A34A; border: 1px solid #BBF7D0; }
 
+    .two-col-extra {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .two-col-extra > .section {
+      flex: 1;
+      margin-bottom: 0;
+    }
+
     .footer {
-      margin-top: 20px;
-      padding-top: 12px;
-      border-top: 2px dashed #CBD5E1;
+      margin-top: 8px;
+      padding-top: 6px;
+      border-top: 1.5px dashed #CBD5E1;
       display: flex;
       justify-content: space-between;
       color: #94A3B8;
-      font-size: 10px;
+      font-size: 8.5px;
     }
     .signature-area {
-      margin-top: 30px;
+      margin-top: 10px;
       display: flex;
       justify-content: space-between;
     }
     .sig-box {
       text-align: center;
-      width: 200px;
+      width: 170px;
     }
     .sig-line {
       border-top: 1px solid #94A3B8;
-      margin-top: 40px;
-      padding-top: 4px;
-      font-size: 11px;
+      margin-top: 24px;
+      padding-top: 3px;
+      font-size: 9.5px;
       color: #64748B;
       font-weight: 600;
     }
@@ -282,9 +297,14 @@ export const generatePdfHtml = (data) => {
   <div class="page">
     <!-- Header -->
     <div class="header">
-      <div class="header-title">⛽ IndianOil Petrol Pump</div>
-      <div class="header-sub">दैनिक बिक्री रिपोर्ट (Daily Sales Receipt)</div>
-      <span class="header-badge">IOCL Authorized</span>
+      <div>
+        <div class="header-title">⛽ IndianOil Petrol Pump</div>
+        <div class="header-sub">दैनिक बिक्री रिपोर्ट (Daily Sales Receipt)</div>
+      </div>
+      <div style="text-align:right;">
+        <span class="header-badge">IOCL Authorized</span>
+        <div style="font-size:9px;opacity:0.85;margin-top:3px;">${timeStr}</div>
+      </div>
     </div>
 
     <!-- Info Row -->
@@ -307,41 +327,45 @@ export const generatePdfHtml = (data) => {
       </div>
     </div>
 
-    <!-- Fuel Section -->
+    <!-- Fuel Section (Petrol & Diesel Side-by-Side) -->
     <div class="section">
       <div class="section-title">⛽ ईंधन बिक्री विवरण (Fuel Sales Details)</div>
       
-      <!-- Petrol -->
-      <div class="fuel-header">
-        <div class="fuel-dot" style="background:#FF6F00;"></div>
-        <span class="fuel-name" style="color:#FF6F00;">पेट्रोल (${petrolNozzleId} → Tank 1)</span>
-      </div>
-      <table>
-        <tr><th>विवरण</th><th>मान</th></tr>
-        <tr><td>ओपनिंग मीटर</td><td><strong>${petrolOpening}</strong></td></tr>
-        <tr><td>क्लोजिंग मीटर</td><td><strong>${petrolClosing}</strong></td></tr>
-        <tr><td>टेस्टिंग (L)</td><td>${pTestingDetail}</td></tr>
-        <tr><td>शुद्ध बिक्री</td><td><strong>${petrolNetSold.toFixed(4)} L</strong></td></tr>
-        <tr><td>रेट (₹/L)</td><td>₹${petrolRate}</td></tr>
-        <tr style="background:#FFF7ED;"><td style="font-weight:700;">अपेक्षित राशि</td><td style="font-weight:900;color:#FF6F00;">₹${petrolExpected.toFixed(2)}</td></tr>
-      </table>
+      <div class="fuel-grid">
+        <!-- Petrol -->
+        <div class="fuel-col" style="border-top: 3px solid #FF6F00;">
+          <div class="fuel-header">
+            <div class="fuel-dot" style="background:#FF6F00;"></div>
+            <span class="fuel-name" style="color:#FF6F00;">पेट्रोल (${petrolNozzleId} → Tank 1)</span>
+          </div>
+          <table>
+            <tr><th>विवरण</th><th>मान</th></tr>
+            <tr><td>ओपनिंग मीटर</td><td><strong>${petrolOpening}</strong></td></tr>
+            <tr><td>क्लोजिंग मीटर</td><td><strong>${petrolClosing}</strong></td></tr>
+            <tr><td>टेस्टिंग (L)</td><td>${pTestingDetail}</td></tr>
+            <tr><td>शुद्ध बिक्री</td><td><strong>${petrolNetSold.toFixed(4)} L</strong></td></tr>
+            <tr><td>रेट (₹/L)</td><td>₹${petrolRate}</td></tr>
+            <tr style="background:#FFF7ED;"><td style="font-weight:700;">अपेक्षित राशि</td><td style="font-weight:900;color:#FF6F00;">₹${petrolExpected.toFixed(2)}</td></tr>
+          </table>
+        </div>
 
-      <div style="height:12px;"></div>
-
-      <!-- Diesel -->
-      <div class="fuel-header">
-        <div class="fuel-dot" style="background:#0284C7;"></div>
-        <span class="fuel-name" style="color:#0284C7;">डीजल (${dieselNozzleId} → Tank 2)</span>
+        <!-- Diesel -->
+        <div class="fuel-col" style="border-top: 3px solid #0284C7;">
+          <div class="fuel-header">
+            <div class="fuel-dot" style="background:#0284C7;"></div>
+            <span class="fuel-name" style="color:#0284C7;">डीजल (${dieselNozzleId} → Tank 2)</span>
+          </div>
+          <table>
+            <tr><th>विवरण</th><th>मान</th></tr>
+            <tr><td>ओपनिंग मीटर</td><td><strong>${dieselOpening}</strong></td></tr>
+            <tr><td>क्लोजिंग मीटर</td><td><strong>${dieselClosing}</strong></td></tr>
+            <tr><td>टेस्टिंग (L)</td><td>${dTestingDetail}</td></tr>
+            <tr><td>शुद्ध बिक्री</td><td><strong>${dieselNetSold.toFixed(4)} L</strong></td></tr>
+            <tr><td>रेट (₹/L)</td><td>₹${dieselRate}</td></tr>
+            <tr style="background:#F0F9FF;"><td style="font-weight:700;">अपेक्षित राशि</td><td style="font-weight:900;color:#0284C7;">₹${dieselExpected.toFixed(2)}</td></tr>
+          </table>
+        </div>
       </div>
-      <table>
-        <tr><th>विवरण</th><th>मान</th></tr>
-        <tr><td>ओपनिंग मीटर</td><td><strong>${dieselOpening}</strong></td></tr>
-        <tr><td>क्लोजिंग मीटर</td><td><strong>${dieselClosing}</strong></td></tr>
-        <tr><td>टेस्टिंग (L)</td><td>${dTestingDetail}</td></tr>
-        <tr><td>शुद्ध बिक्री</td><td><strong>${dieselNetSold.toFixed(4)} L</strong></td></tr>
-        <tr><td>रेट (₹/L)</td><td>₹${dieselRate}</td></tr>
-        <tr style="background:#F0F9FF;"><td style="font-weight:700;">अपेक्षित राशि</td><td style="font-weight:900;color:#0284C7;">₹${dieselExpected.toFixed(2)}</td></tr>
-      </table>
 
       <div class="total-row">
         <span class="total-label">ईंधन बिक्री: पेट्रोल (${petrolNetSold.toFixed(2)} L) • डीजल (${dieselNetSold.toFixed(2)} L)</span>
@@ -359,27 +383,46 @@ export const generatePdfHtml = (data) => {
         <span class="total-value" style="color:#16A34A;">+₹${Number(udhariReturnTotal).toFixed(2)}</span>
       </div>
       ` : ''}
-      <div class="total-row" style="background:#EEF2FF;border-top:2px solid #003C8F;margin-top:6px;">
+      <div class="total-row" style="background:#EEF2FF;border-top:1.5px solid #003C8F;margin-top:5px;">
         <span class="total-label" style="color:#003C8F;font-weight:800;">अपेक्षित कुल जमा (Expected Total):</span>
-        <span class="total-value" style="color:#003C8F;font-size:16px;">₹${totalExpectedAmount.toFixed(2)}</span>
+        <span class="total-value" style="color:#003C8F;font-size:14px;">₹${totalExpectedAmount.toFixed(2)}</span>
       </div>
     </div>
 
-    ${Number(totalMobilAmount || 0) > 0 ? `
-    <!-- Mobil Section -->
-    <div class="section">
-      <div class="fuel-header">
-        <div class="fuel-dot" style="background:#7C3AED;"></div>
-        <span class="fuel-name" style="color:#7C3AED;">🛢️ अतिरिक्त बिक्री: मोबिल ऑयल (Mobil / Lubricants)</span>
+    ${(Number(totalMobilAmount || 0) > 0 || udhariReturnTotal > 0) ? `
+    <div class="two-col-extra">
+      ${Number(totalMobilAmount || 0) > 0 ? `
+      <!-- Mobil Section -->
+      <div class="section">
+        <div class="fuel-header">
+          <div class="fuel-dot" style="background:#7C3AED;"></div>
+          <span class="fuel-name" style="color:#7C3AED;">🛢️ अतिरिक्त बिक्री: मोबिल ऑयल (Mobil / Lubricants)</span>
+        </div>
+        <table>
+          <tr><th>आइटम / साइज</th><th style="text-align:center;">मात्रा (Qty)</th><th style="text-align:right;">रकम (₹)</th></tr>
+          ${mobilRowsHtml}
+          <tr style="background:#FAF5FF;">
+            <td colspan="2" style="font-weight:700;color:#7C3AED;">कुल मोबिल बिक्री (${totalMobilQty} Pcs)</td>
+            <td style="font-weight:900;text-align:right;color:#7C3AED;">₹${Number(totalMobilAmount).toFixed(2)}</td>
+          </tr>
+        </table>
       </div>
-      <table>
-        <tr><th>आइटम / साइज</th><th style="text-align:center;">मात्रा (Qty)</th><th style="text-align:right;">रकम (₹)</th></tr>
-        ${mobilRowsHtml}
-        <tr style="background:#FAF5FF;">
-          <td colspan="2" style="font-weight:700;color:#7C3AED;">कुल मोबिल बिक्री (${totalMobilQty} Pcs)</td>
-          <td style="font-weight:900;text-align:right;color:#7C3AED;">₹${Number(totalMobilAmount).toFixed(2)}</td>
-        </tr>
-      </table>
+      ` : ''}
+
+      ${udhariReturnTotal > 0 ? `
+      <!-- Udhari Return Section -->
+      <div class="section">
+        <div class="section-title" style="margin-bottom:4px;">📋 उधारी वापसी (Credit Returns)</div>
+        <table>
+          <tr><th>ग्राहक</th><th>वापसी राशि</th></tr>
+          ${udhariReturnRowsHtml}
+        </table>
+        <div class="total-row" style="margin-top:6px;">
+          <span class="total-label">कुल उधारी वापसी</span>
+          <span class="total-value" style="color:#16A34A;">₹${udhariReturnTotal.toFixed(0)}</span>
+        </div>
+      </div>
+      ` : ''}
     </div>
     ` : ''}
 
@@ -389,8 +432,8 @@ export const generatePdfHtml = (data) => {
       <table>
         ${coinsAmt > 0 ? `
         <tr><td style="font-weight:600;">💵 कुल कैश (Cash Total)</td><td style="font-weight:700;">₹${cashAmt.toFixed(0)}</td></tr>
-        <tr><td style="padding-left:16px;color:#555;">• कैश नोट (Notes)</td><td style="text-align:right;color:#555;">₹${(cashNotesAmt || (cashAmt - coinsAmt)).toFixed(0)}</td></tr>
-        <tr><td style="padding-left:16px;color:#555;">• सिक्का / चिल्लर (Coins)</td><td style="text-align:right;color:#555;">₹${coinsAmt.toFixed(0)}</td></tr>
+        <tr><td style="padding-left:14px;color:#555;">• कैश नोट (Notes)</td><td style="text-align:right;color:#555;">₹${(cashNotesAmt || (cashAmt - coinsAmt)).toFixed(0)}</td></tr>
+        <tr><td style="padding-left:14px;color:#555;">• सिक्का / चिल्लर (Coins)</td><td style="text-align:right;color:#555;">₹${coinsAmt.toFixed(0)}</td></tr>
         ` : `
         <tr><td style="font-weight:600;">💵 कैश (Cash)</td><td style="font-weight:700;">₹${cashAmt.toFixed(0)}</td></tr>
         `}
@@ -402,7 +445,7 @@ export const generatePdfHtml = (data) => {
         ${expenseRowsHtml}
       </table>
 
-      <div class="total-row" style="margin-top:12px;">
+      <div class="total-row" style="margin-top:6px;">
         <span class="total-label">कुल वसूली (Total Collection)</span>
         <span class="total-value" style="color:#16A34A;">₹${totalCollection.toFixed(2)}</span>
       </div>
@@ -412,21 +455,6 @@ export const generatePdfHtml = (data) => {
         <span>₹${Math.abs(shortageOrExcess).toFixed(2)}</span>
       </div>
     </div>
-
-    ${udhariReturnTotal > 0 ? `
-    <!-- Udhari Return Section -->
-    <div class="section">
-      <div class="section-title">📋 उधारी वापसी (Credit Returns)</div>
-      <table>
-        <tr><th>ग्राहक</th><th>वापसी राशि</th></tr>
-        ${udhariReturnRowsHtml}
-      </table>
-      <div class="total-row" style="margin-top:8px;">
-        <span class="total-label">कुल उधारी वापसी</span>
-        <span class="total-value" style="color:#16A34A;">₹${udhariReturnTotal.toFixed(0)}</span>
-      </div>
-    </div>
-    ` : ''}
 
     <!-- Signature Area -->
     <div class="signature-area">

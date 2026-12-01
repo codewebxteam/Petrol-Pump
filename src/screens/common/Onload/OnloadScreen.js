@@ -27,7 +27,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../../../services/firebase';
 import * as ImagePicker from 'expo-image-picker';
-import { uploadMultipleImagesToImageKit } from '../../../services/imagekitService';
+import { uploadImageToImageKit, uploadMultipleImagesToImageKit } from '../../../services/imagekitService';
 import ImageViewerModal from '../../../components/ImageViewerModal';
 import ScrollableModal from '../../../components/ScrollableModal';
 import { 
@@ -75,7 +75,20 @@ export default function OnloadScreen() {
   const [retailOutletAddress, setRetailOutletAddress] = useState('');
   const [oilCompany, setOilCompany] = useState('IOCL');
 
-  const [product, setProduct] = useState(''); // 'MS', 'HSD', 'MS & HSD'
+  const [product, setProduct] = useState(''); // 'MS (Petrol)' or 'HSD (Diesel)'
+  const isProductMS = product === 'MS (Petrol)' || product === 'MS';
+  const isProductHSD = product === 'HSD (Diesel)' || product === 'HSD';
+
+  const handleSelectProduct = (selectedProd) => {
+    setProduct(selectedProd);
+    if (selectedProd === 'MS (Petrol)' || selectedProd === 'MS') {
+      setDieselLiters('');
+      setDieselDip('');
+    } else if (selectedProd === 'HSD (Diesel)' || selectedProd === 'HSD') {
+      setPetrolLiters('');
+      setPetrolDip('');
+    }
+  };
   const [sourceOfSample, setSourceOfSample] = useState('');
   const [tankLorryNo, setTankLorryNo] = useState('');
   const [invoiceNo, setInvoiceNo] = useState('');
@@ -100,15 +113,51 @@ export default function OnloadScreen() {
   const [challanDensity, setChallanDensity] = useState('');
   const [lorryDensity, setLorryDensity] = useState('');
 
-  // Tank & Seals
-  const [roTankNo, setRoTankNo] = useState('');
-  const [aluminumSealNos, setAluminumSealNos] = useState('');
-  const [woodenBoxSealNos, setWoodenBoxSealNos] = useState('');
+  // Tank & Multiple Plastic Seals State
+  const [sealEntries, setSealEntries] = useState([
+    { id: '1', roTankNo: '', aluminumSealNos: '', woodenBoxSealNos: '' }
+  ]);
+
+  const handleAddSealEntry = () => {
+    setSealEntries(prev => [
+      ...prev,
+      {
+        id: Date.now().toString() + Math.random().toString(36).substr(2, 4),
+        roTankNo: '',
+        aluminumSealNos: '',
+        woodenBoxSealNos: ''
+      }
+    ]);
+  };
+
+  const handleRemoveSealEntry = (index) => {
+    if (sealEntries.length <= 1) {
+      setSealEntries([{ id: '1', roTankNo: '', aluminumSealNos: '', woodenBoxSealNos: '' }]);
+      return;
+    }
+    setSealEntries(prev => prev.filter((_, i) => i !== index));
+  };
+
+  const handleUpdateSealEntry = (index, field, value) => {
+    setSealEntries(prev => {
+      const copy = [...prev];
+      copy[index] = { ...copy[index], [field]: value };
+      return copy;
+    });
+  };
+
+  const roTankNo = sealEntries[0]?.roTankNo || '';
+  const aluminumSealNos = sealEntries[0]?.aluminumSealNos || '';
+  const woodenBoxSealNos = sealEntries[0]?.woodenBoxSealNos || '';
+  const setRoTankNo = (val) => handleUpdateSealEntry(0, 'roTankNo', val);
+  const setAluminumSealNos = (val) => handleUpdateSealEntry(0, 'aluminumSealNos', val);
+  const setWoodenBoxSealNos = (val) => handleUpdateSealEntry(0, 'woodenBoxSealNos', val);
 
   // Signatures / Authority
   const [dealerRepName, setDealerRepName] = useState('Baijnath');
   const [placeAndDate, setPlaceAndDate] = useState(`Baitalpur, ${defaultDateStr}`);
   const [driverName, setDriverName] = useState('');
+  const [driverPhone, setDriverPhone] = useState('');
   const [transporterName, setTransporterName] = useState('');
   const [oilCompanyFooter, setOilCompanyFooter] = useState('IOCL');
 
@@ -147,13 +196,50 @@ export default function OnloadScreen() {
 
   const [editChallanDensity, setEditChallanDensity] = useState('');
   const [editLorryDensity, setEditLorryDensity] = useState('');
-  const [editRoTankNo, setEditRoTankNo] = useState('');
-  const [editAluminumSealNos, setEditAluminumSealNos] = useState('');
-  const [editWoodenBoxSealNos, setEditWoodenBoxSealNos] = useState('');
+  // Multiple Plastic Seals for Edit Modal
+  const [editSealEntries, setEditSealEntries] = useState([
+    { id: '1', roTankNo: '', aluminumSealNos: '', woodenBoxSealNos: '' }
+  ]);
+
+  const handleAddEditSealEntry = () => {
+    setEditSealEntries(prev => [
+      ...prev,
+      {
+        id: Date.now().toString() + Math.random().toString(36).substr(2, 4),
+        roTankNo: '',
+        aluminumSealNos: '',
+        woodenBoxSealNos: ''
+      }
+    ]);
+  };
+
+  const handleRemoveEditSealEntry = (index) => {
+    if (editSealEntries.length <= 1) {
+      setEditSealEntries([{ id: '1', roTankNo: '', aluminumSealNos: '', woodenBoxSealNos: '' }]);
+      return;
+    }
+    setEditSealEntries(prev => prev.filter((_, i) => i !== index));
+  };
+
+  const handleUpdateEditSealEntry = (index, field, value) => {
+    setEditSealEntries(prev => {
+      const copy = [...prev];
+      copy[index] = { ...copy[index], [field]: value };
+      return copy;
+    });
+  };
+
+  const editRoTankNo = editSealEntries[0]?.roTankNo || '';
+  const editAluminumSealNos = editSealEntries[0]?.aluminumSealNos || '';
+  const editWoodenBoxSealNos = editSealEntries[0]?.woodenBoxSealNos || '';
+  const setEditRoTankNo = (val) => handleUpdateEditSealEntry(0, 'roTankNo', val);
+  const setEditAluminumSealNos = (val) => handleUpdateEditSealEntry(0, 'aluminumSealNos', val);
+  const setEditWoodenBoxSealNos = (val) => handleUpdateEditSealEntry(0, 'woodenBoxSealNos', val);
 
   const [editDealerRepName, setEditDealerRepName] = useState('Baijnath');
   const [editPlaceAndDate, setEditPlaceAndDate] = useState('');
   const [editDriverName, setEditDriverName] = useState('');
+  const [editDriverPhone, setEditDriverPhone] = useState('');
   const [editTransporterName, setEditTransporterName] = useState('');
   const [editOilCompanyFooter, setEditOilCompanyFooter] = useState('IOCL');
 
@@ -324,37 +410,109 @@ export default function OnloadScreen() {
     );
   };
 
-  // Photo handlers for Onload / Sample Lorry
-  const handleTakePhoto = async () => {
+  // Background single photo auto-upload to ImageKit
+  const uploadSinglePhotoInBackground = async (photoItem) => {
+    try {
+      const res = await uploadImageToImageKit({
+        uri: photoItem.uri,
+        base64: photoItem.base64,
+        fileName: photoItem.fileName,
+        folder: '/onload_samples'
+      });
+      if (res?.url) {
+        setSelectedImages(prev => prev.map(img => 
+          (img.fileName === photoItem.fileName || img.uri === photoItem.uri)
+            ? { ...img, uploadedUrl: res.url, isUploading: false }
+            : img
+        ));
+      }
+    } catch (err) {
+      console.warn('Background photo upload error:', err);
+      setSelectedImages(prev => prev.map(img => 
+        (img.fileName === photoItem.fileName || img.uri === photoItem.uri)
+          ? { ...img, isUploading: false }
+          : img
+      ));
+    }
+  };
+
+  // Continuous Camera Capture Flow: Click -> Auto Save/Upload -> Prompt for Next Photo
+  const handleTakePhotoContinuous = async () => {
     try {
       const { status } = await ImagePicker.requestCameraPermissionsAsync();
       if (status !== 'granted') {
         Alert.alert('Permission Denied', 'कैमरा उपयोग की अनुमति आवश्यक है।');
         return;
       }
-      const result = await ImagePicker.launchCameraAsync({
-        mediaTypes: ['images'],
-        allowsEditing: false,
-        quality: 0.7,
-        base64: true
-      });
-      if (!result.canceled && result.assets && result.assets.length > 0) {
-        const asset = result.assets[0];
-        setSelectedImages(prev => [
-          ...prev,
-          {
+
+      let keepTaking = true;
+      let count = selectedImages.length;
+
+      while (keepTaking) {
+        const result = await ImagePicker.launchCameraAsync({
+          mediaTypes: ['images'],
+          allowsEditing: false,
+          quality: 0.7,
+          base64: true
+        });
+
+        if (!result.canceled && result.assets && result.assets.length > 0) {
+          const asset = result.assets[0];
+          count += 1;
+          const newPhotoItem = {
             uri: asset.uri,
             base64: asset.base64,
-            fileName: `onload_${Date.now()}.jpg`
-          }
-        ]);
+            fileName: `onload_${Date.now()}_${count}.jpg`,
+            isUploading: true
+          };
+
+          // Immediately add to selected images state
+          setSelectedImages(prev => [...prev, newPhotoItem]);
+
+          // Auto-upload in background immediately
+          uploadSinglePhotoInBackground(newPhotoItem);
+
+          Toast.show({
+            type: 'success',
+            text1: 'फ़ोटो सुरक्षित हुई ✅',
+            text2: `फ़ोटो #${count} स्वतः अपलोड हो रही है.`
+          });
+
+          // Prompt if staff wants to take another photo
+          await new Promise((resolve) => {
+            Alert.alert(
+              '📸 फ़ोटो सेव हो गई!',
+              `कुल ${count} फ़ोटो जोड़ी गईं। क्या आप अगली फ़ोटो खींचना चाहते हैं?`,
+              [
+                {
+                  text: '📸 अगली फ़ोटो लें (Next)',
+                  onPress: () => {
+                    keepTaking = true;
+                    resolve();
+                  }
+                },
+                {
+                  text: '✅ पूरा हुआ (Done)',
+                  style: 'cancel',
+                  onPress: () => {
+                    keepTaking = false;
+                    resolve();
+                  }
+                }
+              ],
+              { cancelable: false }
+            );
+          });
+        } else {
+          keepTaking = false;
+        }
       }
     } catch (err) {
       console.warn('Camera error:', err);
     }
   };
 
-  const handlePickFromGallery = async () => {
+  const handlePickFromGalleryContinuous = async () => {
     try {
       const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (status !== 'granted') {
@@ -371,14 +529,25 @@ export default function OnloadScreen() {
         const newImgs = result.assets.map((asset, idx) => ({
           uri: asset.uri,
           base64: asset.base64,
-          fileName: `onload_${Date.now()}_${idx}.jpg`
+          fileName: `onload_${Date.now()}_${idx}.jpg`,
+          isUploading: true
         }));
         setSelectedImages(prev => [...prev, ...newImgs]);
+        newImgs.forEach(item => uploadSinglePhotoInBackground(item));
+        Toast.show({
+          type: 'success',
+          text1: 'फ़ोटो जोड़ी गईं ✅',
+          text2: `${newImgs.length} फ़ोटो जोड़ी गईं और स्वतः अपलोड हो रही हैं.`
+        });
       }
     } catch (err) {
       console.warn('Gallery error:', err);
     }
   };
+
+  // Backward compatible aliases
+  const handleTakePhoto = handleTakePhotoContinuous;
+  const handlePickFromGallery = handlePickFromGalleryContinuous;
 
   const handleRemoveImage = (index) => {
     setSelectedImages(prev => prev.filter((_, i) => i !== index));
@@ -386,8 +555,16 @@ export default function OnloadScreen() {
 
   // Generate Exact Annexure S-2 PDF & Save Onload
   const handleGeneratePdf = async () => {
-    const pL = parseFloat(petrolLiters) || 0;
-    const dL = parseFloat(dieselLiters) || 0;
+    if (!isProductMS && !isProductHSD) {
+      Alert.alert(
+        'उत्पाद चुनें (Select Fuel)',
+        'कृपया सबसे पहले ऊपर से चुनें कि यह MS (Petrol) है या HSD (Diesel)।'
+      );
+      return;
+    }
+
+    const pL = isProductMS ? (parseFloat(petrolLiters) || 0) : 0;
+    const dL = isProductHSD ? (parseFloat(dieselLiters) || 0) : 0;
 
     // 100% IDENTICAL Payload as in SampleLabelScreen.js
     const payload = {
@@ -396,7 +573,7 @@ export default function OnloadScreen() {
       retailOutletName,
       retailOutletAddress,
       oilCompany,
-      product: product || 'MS / HSD',
+      product: isProductMS ? 'MS (Petrol)' : 'HSD (Diesel)',
       sourceOfSample: sourceOfSample || 'Tank Lorry Nozzle / Delivery Hose',
       tankLorryNo,
       invoiceNo,
@@ -404,30 +581,37 @@ export default function OnloadScreen() {
       sampleTime,
       challanDensity,
       lorryDensity,
+      // Multiple Seals Support (generates 1 page per seal in PDF)
+      sealEntries: sealEntries.map(s => ({
+        roTankNo: (s.roTankNo || '').trim(),
+        aluminumSealNos: (s.aluminumSealNos || '').trim(),
+        woodenBoxSealNos: (s.woodenBoxSealNos || '').trim()
+      })),
       roTankNo,
       aluminumSealNos,
       woodenBoxSealNos,
       dealerRepName: dealerRepName || 'Baijnath',
       placeAndDate: placeAndDate || `Baitalpur, ${sampleDate}`,
-      driverName,
+      driverName: (driverName || '').trim(),
+      driverPhone: (driverPhone || '').trim(),
       transporterName,
       oilCompanyFooter,
-      // Fuel onload addition data
+      // Fuel onload addition data (strictly only for selected fuel type)
       petrolLiters: pL,
-      petrolDip,
+      petrolDip: isProductMS ? petrolDip : '',
       dieselLiters: dL,
-      dieselDip
+      dieselDip: isProductHSD ? dieselDip : ''
     };
 
     setGeneratingPdf(true);
     try {
-      // Upload optional images if attached (preserving existing URLs if editing)
+      // Upload optional images if attached (preserving existing URLs if editing or background-uploaded)
       let uploadedUrls = [];
       if (selectedImages.length > 0) {
         const existingUrls = selectedImages
-          .filter(img => img.isExisting || (typeof img === 'string') || (img.uri && (img.uri.startsWith('http://') || img.uri.startsWith('https://'))))
-          .map(img => typeof img === 'string' ? img : img.uri);
-        const newImages = selectedImages.filter(img => !img.isExisting && (!img.uri || (!img.uri.startsWith('http://') && !img.uri.startsWith('https://'))));
+          .filter(img => img.uploadedUrl || img.isExisting || (typeof img === 'string') || (img.uri && (img.uri.startsWith('http://') || img.uri.startsWith('https://'))))
+          .map(img => img.uploadedUrl || (typeof img === 'string' ? img : img.uri));
+        const newImages = selectedImages.filter(img => !img.uploadedUrl && !img.isExisting && (!img.uri || (!img.uri.startsWith('http://') && !img.uri.startsWith('https://'))));
 
         if (newImages.length > 0) {
           setUploadingImages(true);
@@ -521,13 +705,26 @@ export default function OnloadScreen() {
 
     setEditChallanDensity(item.challanDensity ? String(item.challanDensity) : '');
     setEditLorryDensity(item.lorryDensity ? String(item.lorryDensity) : '');
-    setEditRoTankNo(item.roTankNo || '');
-    setEditAluminumSealNos(item.aluminumSealNos || '');
-    setEditWoodenBoxSealNos(item.woodenBoxSealNos || '');
+    if (Array.isArray(item.sealEntries) && item.sealEntries.length > 0) {
+      setEditSealEntries(item.sealEntries.map((s, idx) => ({
+        id: s.id || String(idx + 1),
+        roTankNo: s.roTankNo || '',
+        aluminumSealNos: s.aluminumSealNos || '',
+        woodenBoxSealNos: s.woodenBoxSealNos || ''
+      })));
+    } else {
+      setEditSealEntries([{
+        id: '1',
+        roTankNo: item.roTankNo || '',
+        aluminumSealNos: item.aluminumSealNos || '',
+        woodenBoxSealNos: item.woodenBoxSealNos || ''
+      }]);
+    }
 
     setEditDealerRepName(item.dealerRepName || 'Baijnath');
     setEditPlaceAndDate(item.placeAndDate || `Baitalpur, ${item.sampleDate || defaultDateStr}`);
     setEditDriverName(item.driverName || '');
+    setEditDriverPhone(item.driverPhone || '');
     setEditTransporterName(item.transporterName || '');
     setEditOilCompanyFooter(item.oilCompanyFooter || 'IOCL');
 
@@ -635,12 +832,18 @@ export default function OnloadScreen() {
         sampleTime: editSampleTime.trim(),
         challanDensity: editChallanDensity.trim(),
         lorryDensity: editLorryDensity.trim(),
+        sealEntries: editSealEntries.map(s => ({
+          roTankNo: (s.roTankNo || '').trim(),
+          aluminumSealNos: (s.aluminumSealNos || '').trim(),
+          woodenBoxSealNos: (s.woodenBoxSealNos || '').trim()
+        })),
         roTankNo: editRoTankNo.trim(),
         aluminumSealNos: editAluminumSealNos.trim(),
         woodenBoxSealNos: editWoodenBoxSealNos.trim(),
         dealerRepName: editDealerRepName.trim() || 'Baijnath',
         placeAndDate: editPlaceAndDate.trim() || `Baitalpur, ${editSampleDate}`,
         driverName: editDriverName.trim(),
+        driverPhone: editDriverPhone.trim(),
         transporterName: editTransporterName.trim(),
         oilCompanyFooter: editOilCompanyFooter.trim() || 'IOCL',
         imageUrls: allImages,
@@ -697,13 +900,26 @@ export default function OnloadScreen() {
     setChallanDensity(item.challanDensity ? String(item.challanDensity) : '');
     setLorryDensity(item.lorryDensity ? String(item.lorryDensity) : '');
 
-    setRoTankNo(item.roTankNo || '');
-    setAluminumSealNos(item.aluminumSealNos || '');
-    setWoodenBoxSealNos(item.woodenBoxSealNos || '');
+    if (Array.isArray(item.sealEntries) && item.sealEntries.length > 0) {
+      setSealEntries(item.sealEntries.map((s, idx) => ({
+        id: s.id || String(idx + 1),
+        roTankNo: s.roTankNo || '',
+        aluminumSealNos: s.aluminumSealNos || '',
+        woodenBoxSealNos: s.woodenBoxSealNos || ''
+      })));
+    } else {
+      setSealEntries([{
+        id: '1',
+        roTankNo: item.roTankNo || '',
+        aluminumSealNos: item.aluminumSealNos || '',
+        woodenBoxSealNos: item.woodenBoxSealNos || ''
+      }]);
+    }
 
     setDealerRepName(item.dealerRepName || 'Baijnath');
     setPlaceAndDate(item.placeAndDate || `Baitalpur, ${item.sampleDate || defaultDateStr}`);
     setDriverName(item.driverName || '');
+    setDriverPhone(item.driverPhone || '');
     setTransporterName(item.transporterName || '');
     setOilCompanyFooter(item.oilCompanyFooter || 'IOCL');
 
@@ -740,12 +956,11 @@ export default function OnloadScreen() {
     setSampleTime(defaultTimeStr);
     setChallanDensity('');
     setLorryDensity('');
-    setRoTankNo('');
-    setAluminumSealNos('');
-    setWoodenBoxSealNos('');
+    setSealEntries([{ id: '1', roTankNo: '', aluminumSealNos: '', woodenBoxSealNos: '' }]);
     setDealerRepName('Baijnath');
     setPlaceAndDate(`Baitalpur, ${defaultDateStr}`);
     setDriverName('');
+    setDriverPhone('');
     setTransporterName('');
     setOilCompanyFooter('IOCL');
     setSelectedImages([]);
@@ -784,51 +999,80 @@ export default function OnloadScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['bottom']}>
-      {/* 1. Live Tank Inventory Bar with Stock Edit Button */}
-      <View style={styles.topTankBar}>
-        <View style={styles.tankCardsRow}>
-          {/* Tank 1 (Petrol) Card */}
-          <View style={[styles.tankMiniCard, { borderColor: '#FED7AA', backgroundColor: '#FFF7ED' }]}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <Icon name="flame" size={14} color="#E65100" style={{ marginRight: 4 }} />
-                <Text style={[styles.tankMiniCardTitle, { color: '#C2410C' }]}>Tank 1 (Petrol)</Text>
-              </View>
-              {tank1Data.dip ? (
-                <Text style={styles.tankMiniDipText}>Dip: {tank1Data.dip}</Text>
-              ) : null}
+      {/* 1. Quick Photo Capture Bar (Replaces old Tank Stock Bar) */}
+      <View style={styles.topPhotoBar}>
+        <View style={styles.photoButtonsRow}>
+          {/* Button 1: Click Photos (Camera with Continuous Auto-Submit) */}
+          <TouchableOpacity
+            style={styles.clickPhotoMainBtn}
+            onPress={handleTakePhotoContinuous}
+            activeOpacity={0.8}
+            disabled={uploadingImages || generatingPdf}
+          >
+            <View style={styles.photoBtnIconCircle}>
+              <Icon name="camera" size={20} color="#FFFFFF" />
             </View>
-            <Text style={[styles.tankMiniStockVal, { color: '#E65100' }]}>
-              {tank1Data.stock.toLocaleString('en-IN', { maximumFractionDigits: 1 })} L
-            </Text>
-          </View>
+            <View style={{ flex: 1, marginLeft: 8 }}>
+              <Text style={styles.clickPhotoBtnTitle}>📸 फ़ोटो खींचें</Text>
+              <Text style={styles.clickPhotoBtnSub}>लगातार फ़ोटो लें • स्वतः सेव</Text>
+            </View>
+          </TouchableOpacity>
 
-          {/* Tank 2 (Diesel) Card */}
-          <View style={[styles.tankMiniCard, { borderColor: '#BFDBFE', backgroundColor: '#EFF6FF' }]}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <Icon name="water" size={14} color="#003C8F" style={{ marginRight: 4 }} />
-                <Text style={[styles.tankMiniCardTitle, { color: '#003C8F' }]}>Tank 2 (Diesel)</Text>
-              </View>
-              {tank2Data.dip ? (
-                <Text style={styles.tankMiniDipText}>Dip: {tank2Data.dip}</Text>
-              ) : null}
+          {/* Button 2: Attach Photos (Gallery Multi-select) */}
+          <TouchableOpacity
+            style={styles.attachPhotoMainBtn}
+            onPress={handlePickFromGalleryContinuous}
+            activeOpacity={0.8}
+            disabled={uploadingImages || generatingPdf}
+          >
+            <View style={[styles.photoBtnIconCircle, { backgroundColor: '#059669' }]}>
+              <Icon name="images" size={20} color="#FFFFFF" />
             </View>
-            <Text style={[styles.tankMiniStockVal, { color: '#003C8F' }]}>
-              {tank2Data.stock.toLocaleString('en-IN', { maximumFractionDigits: 1 })} L
-            </Text>
-          </View>
+            <View style={{ flex: 1, marginLeft: 8 }}>
+              <Text style={styles.attachPhotoBtnTitle}>🖼️ फ़ोटो जोड़ें</Text>
+              <Text style={styles.attachPhotoBtnSub}>गैलरी से चुनें • स्वतः अपलोड</Text>
+            </View>
+          </TouchableOpacity>
         </View>
 
-        {/* Stock Edit / Dip Adjustment Button */}
-        <TouchableOpacity 
-          style={styles.stockEditBtn} 
-          onPress={handleOpenStockEdit}
-          activeOpacity={0.8}
-        >
-          <Icon name="create-outline" size={15} color="#003C8F" style={{ marginRight: 4 }} />
-          <Text style={styles.stockEditBtnText}>Stock Edit / Dip सुधार</Text>
-        </TouchableOpacity>
+        {/* Live Photo Strip if any photos clicked/attached */}
+        {selectedImages.length > 0 && (
+          <View style={styles.topPhotoStripWrap}>
+            <View style={styles.topPhotoStripHeader}>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Icon name="checkmark-circle" size={14} color="#16A34A" style={{ marginRight: 4 }} />
+                <Text style={styles.topPhotoStripTitle}>
+                  संलग्न तस्वीरें ({selectedImages.length}):
+                </Text>
+              </View>
+              <TouchableOpacity onPress={() => setSelectedImages([])}>
+                <Text style={styles.clearAllPhotosText}>सभी हटाएं</Text>
+              </TouchableOpacity>
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 6 }}>
+              {selectedImages.map((img, idx) => (
+                <View key={img.fileName || idx} style={styles.topPhotoThumbWrap}>
+                  <Image source={{ uri: img.uri }} style={styles.topPhotoThumb} />
+                  {img.uploadedUrl ? (
+                    <View style={styles.uploadDonePill}>
+                      <Icon name="cloud-done" size={11} color="#16A34A" />
+                    </View>
+                  ) : (
+                    <View style={styles.uploadingPill}>
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    </View>
+                  )}
+                  <TouchableOpacity
+                    style={styles.removePhotoTopBtn}
+                    onPress={() => handleRemoveImage(idx)}
+                  >
+                    <Icon name="close-circle" size={18} color="#DC2626" />
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </ScrollView>
+          </View>
+        )}
       </View>
 
       {/* 2. Mode Tabs: New Onload vs History */}
@@ -917,81 +1161,116 @@ export default function OnloadScreen() {
               </View>
             </View>
 
-            {/* --- SECTION 1: FUEL RECEIVED (QUANTITY & DIP) --- */}
+            {/* --- SECTION 1: FUEL TYPE SELECTION & RECEIVED QUANTITY --- */}
             <View style={[styles.sectionCard, { borderColor: '#BAE6FD', backgroundColor: '#F0F9FF' }]}>
               <View style={styles.sectionHeaderRow}>
                 <Icon name="color-fill-outline" size={18} color="#0284C7" style={{ marginRight: 6 }} />
                 <Text style={[styles.sectionTitle, { color: '#0369A1' }]}>
-                  1. प्राप्त तेल की मात्रा एवं डिप (Fuel Decanted)
+                  1. कौन सा तेल आया है? (MS या HSD चुनें) *
                 </Text>
               </View>
               <Text style={styles.sectionSubDesc}>
-                गाड़ी से खाली हुआ तेल (Liters) और खाली होने के बाद का डिप (Dip cm) भरें। सेव करते ही यह सीधे Tank 1 व Tank 2 में जुड़ जाएगा।
+                पहले चुनें कि टैंकर में पेट्रोल (MS) है या डीजल (HSD)। चुने गए ईंधन की मात्रा ही संबंधित टैंक स्टॉक में जुड़ेगी।
               </Text>
 
-              {/* Petrol (MS) */}
-              <View style={[styles.fuelBlock, { borderColor: '#FED7AA', backgroundColor: '#FFF7ED' }]}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
-                  <Icon name="flame" size={16} color="#E65100" style={{ marginRight: 4 }} />
-                  <Text style={[styles.fuelBlockTitle, { color: '#C2410C' }]}>
-                    पेट्रोल (MS) आवक:
+              {/* Fuel Type Selection Buttons (Only MS or HSD) */}
+              <View style={{ flexDirection: 'row', gap: 10, marginBottom: 10 }}>
+                <TouchableOpacity
+                  style={[
+                    styles.fuelTypeSelectBtn,
+                    isProductMS && { backgroundColor: '#EA580C', borderColor: '#C2410C' }
+                  ]}
+                  onPress={() => handleSelectProduct('MS (Petrol)')}
+                  activeOpacity={0.8}
+                >
+                  <Icon name="flame" size={18} color={isProductMS ? '#FFFFFF' : '#C2410C'} style={{ marginRight: 6 }} />
+                  <Text style={[styles.fuelTypeSelectBtnText, isProductMS && { color: '#FFFFFF' }]}>
+                    MS (Petrol)
                   </Text>
-                </View>
-                <View style={styles.rowTwoInputs}>
-                  <View style={styles.inputCol}>
-                    <Text style={styles.inputLabel}>मात्रा (Liters):</Text>
-                    <TextInput
-                      style={styles.input}
-                      value={petrolLiters}
-                      onChangeText={setPetrolLiters}
-                      placeholder="उदा: 4000"
-                      keyboardType="numeric"
-                    />
-                  </View>
-                  <View style={styles.inputCol}>
-                    <Text style={styles.inputLabel}>डिप (Dip cm):</Text>
-                    <TextInput
-                      style={styles.input}
-                      value={petrolDip}
-                      onChangeText={setPetrolDip}
-                      placeholder="उदा: 145.2"
-                      keyboardType="numeric"
-                    />
-                  </View>
-                </View>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[
+                    styles.fuelTypeSelectBtn,
+                    isProductHSD && { backgroundColor: '#003C8F', borderColor: '#00296B' }
+                  ]}
+                  onPress={() => handleSelectProduct('HSD (Diesel)')}
+                  activeOpacity={0.8}
+                >
+                  <Icon name="water" size={18} color={isProductHSD ? '#FFFFFF' : '#003C8F'} style={{ marginRight: 6 }} />
+                  <Text style={[styles.fuelTypeSelectBtnText, isProductHSD && { color: '#FFFFFF' }]}>
+                    HSD (Diesel)
+                  </Text>
+                </TouchableOpacity>
               </View>
 
-              {/* Diesel (HSD) */}
-              <View style={[styles.fuelBlock, { borderColor: '#BFDBFE', backgroundColor: '#FFFFFF', marginTop: 10 }]}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
-                  <Icon name="water" size={16} color="#003C8F" style={{ marginRight: 4 }} />
-                  <Text style={[styles.fuelBlockTitle, { color: '#003C8F' }]}>
-                    डीजल (HSD) आवक:
-                  </Text>
-                </View>
-                <View style={styles.rowTwoInputs}>
-                  <View style={styles.inputCol}>
-                    <Text style={styles.inputLabel}>मात्रा (Liters):</Text>
-                    <TextInput
-                      style={styles.input}
-                      value={dieselLiters}
-                      onChangeText={setDieselLiters}
-                      placeholder="उदा: 8000"
-                      keyboardType="numeric"
-                    />
+              {/* Petrol (MS) - Only shown when MS selected */}
+              {isProductMS && (
+                <View style={[styles.fuelBlock, { borderColor: '#FED7AA', backgroundColor: '#FFF7ED' }]}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
+                    <Icon name="flame" size={16} color="#E65100" style={{ marginRight: 4 }} />
+                    <Text style={[styles.fuelBlockTitle, { color: '#C2410C' }]}>
+                      पेट्रोल (MS) आवक ➔ Tank 1 में जुड़ेगा:
+                    </Text>
                   </View>
-                  <View style={styles.inputCol}>
-                    <Text style={styles.inputLabel}>डिप (Dip cm):</Text>
-                    <TextInput
-                      style={styles.input}
-                      value={dieselDip}
-                      onChangeText={setDieselDip}
-                      placeholder="उदा: 182.0"
-                      keyboardType="numeric"
-                    />
+                  <View style={styles.rowTwoInputs}>
+                    <View style={styles.inputCol}>
+                      <Text style={styles.inputLabel}>मात्रा (Liters):</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={petrolLiters}
+                        onChangeText={setPetrolLiters}
+                        placeholder="उदा: 4000"
+                        keyboardType="numeric"
+                      />
+                    </View>
+                    <View style={styles.inputCol}>
+                      <Text style={styles.inputLabel}>डिप (Dip cm):</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={petrolDip}
+                        onChangeText={setPetrolDip}
+                        placeholder="उदा: 145.2"
+                        keyboardType="numeric"
+                      />
+                    </View>
                   </View>
                 </View>
-              </View>
+              )}
+
+              {/* Diesel (HSD) - Only shown when HSD selected */}
+              {isProductHSD && (
+                <View style={[styles.fuelBlock, { borderColor: '#BFDBFE', backgroundColor: '#FFFFFF' }]}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
+                    <Icon name="water" size={16} color="#003C8F" style={{ marginRight: 4 }} />
+                    <Text style={[styles.fuelBlockTitle, { color: '#003C8F' }]}>
+                      डीजल (HSD) आवक ➔ Tank 2 में जुड़ेगा:
+                    </Text>
+                  </View>
+                  <View style={styles.rowTwoInputs}>
+                    <View style={styles.inputCol}>
+                      <Text style={styles.inputLabel}>मात्रा (Liters):</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={dieselLiters}
+                        onChangeText={setDieselLiters}
+                        placeholder="उदा: 8000"
+                        keyboardType="numeric"
+                      />
+                    </View>
+                    <View style={styles.inputCol}>
+                      <Text style={styles.inputLabel}>डिप (Dip cm):</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={dieselDip}
+                        onChangeText={setDieselDip}
+                        placeholder="उदा: 182.0"
+                        keyboardType="numeric"
+                      />
+                    </View>
+                  </View>
+                </View>
+              )}
             </View>
 
             {/* --- SECTION 2: EXACT ORIGINAL SAMPLE LABEL FORM --- */}
@@ -1057,33 +1336,14 @@ export default function OnloadScreen() {
               </View>
             </View>
 
-            {/* 2. Product & Sample Source */}
+            {/* 3. Sample Source */}
             <View style={styles.sectionCard}>
               <View style={styles.sectionHeaderRow}>
                 <Icon name="color-filter-outline" size={18} color="#003C8F" style={{ marginRight: 6 }} />
-                <Text style={styles.sectionTitle}>3. Product & Sample Source</Text>
+                <Text style={styles.sectionTitle}>3. Sample Source</Text>
               </View>
 
-              <Text style={styles.inputLabel}>3. Product (MS / HSD):</Text>
-              <View style={styles.productPillsRow}>
-                {['MS (Petrol)', 'HSD (Diesel)', 'MS & HSD'].map((p) => {
-                  const isSelected = product === p || (p === 'MS (Petrol)' && product === 'MS') || (p === 'HSD (Diesel)' && product === 'HSD');
-                  return (
-                    <TouchableOpacity
-                      key={p}
-                      style={[styles.productPill, isSelected && styles.productPillActive]}
-                      onPress={() => setProduct(p)}
-                      activeOpacity={0.7}
-                    >
-                      <Text style={[styles.productPillText, isSelected && styles.productPillTextActive]}>
-                        {p}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-
-              <View style={{ marginTop: 10 }}>
+              <View>
                 <Text style={styles.inputLabel}>4. Source of Sample:</Text>
                 <TextInput
                   style={styles.input}
@@ -1203,44 +1463,90 @@ export default function OnloadScreen() {
               )}
             </View>
 
-            {/* 5. Decanted Tank & Plastic Seals */}
+            {/* 6. Decanted Tank & Plastic Seals */}
             <View style={styles.sectionCard}>
-              <View style={styles.sectionHeaderRow}>
-                <Icon name="cube-outline" size={18} color="#003C8F" style={{ marginRight: 6 }} />
-                <Text style={styles.sectionTitle}>6. Decanted Tank & Plastic Seals</Text>
-              </View>
-
-              <View>
-                <Text style={styles.inputLabel}>8. RO Tank No. of Product Decanted:</Text>
-                <TextInput
-                  style={styles.input}
-                  value={roTankNo}
-                  onChangeText={setRoTankNo}
-                  placeholder="e.g. Tank 1 (MS) / Tank 2 (HSD)"
-                />
-              </View>
-
-              <View style={styles.rowTwoInputs}>
-                <View style={styles.inputCol}>
-                  <Text style={styles.inputLabel}>9. Seals of Al Container:</Text>
-                  <TextInput
-                    style={styles.input}
-                    value={aluminumSealNos}
-                    onChangeText={setAluminumSealNos}
-                    placeholder="e.g. AL-9821, AL-9822"
-                  />
+              <View style={[styles.sectionHeaderRow, { justifyContent: 'space-between', alignItems: 'center' }]}>
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <Icon name="cube-outline" size={18} color="#003C8F" style={{ marginRight: 6 }} />
+                  <Text style={styles.sectionTitle}>6. Decanted Tank & Plastic Seals</Text>
                 </View>
-
-                <View style={styles.inputCol}>
-                  <Text style={styles.inputLabel}>10. Seals of Wooden Box:</Text>
-                  <TextInput
-                    style={styles.input}
-                    value={woodenBoxSealNos}
-                    onChangeText={setWoodenBoxSealNos}
-                    placeholder="e.g. WB-4412"
-                  />
-                </View>
+                <TouchableOpacity 
+                  style={styles.addSealHeaderBtn}
+                  onPress={handleAddSealEntry}
+                  activeOpacity={0.7}
+                >
+                  <Icon name="add-circle" size={16} color="#FFFFFF" style={{ marginRight: 4 }} />
+                  <Text style={styles.addSealHeaderBtnText}>+ सील जोड़ें</Text>
+                </TouchableOpacity>
               </View>
+
+              {sealEntries.map((seal, index) => (
+                <View 
+                  key={seal.id || index}
+                  style={[
+                    styles.sealEntryBlock,
+                    sealEntries.length > 1 && styles.sealEntryBlockMulti
+                  ]}
+                >
+                  {sealEntries.length > 1 && (
+                    <View style={styles.sealBlockHeader}>
+                      <View style={styles.sealBadgePill}>
+                        <Icon name="shield-outline" size={13} color="#003C8F" style={{ marginRight: 4 }} />
+                        <Text style={styles.sealBadgeText}>Seal Set #{index + 1}</Text>
+                      </View>
+                      <TouchableOpacity 
+                        onPress={() => handleRemoveSealEntry(index)}
+                        style={styles.removeSealBtn}
+                        activeOpacity={0.7}
+                      >
+                        <Icon name="trash-outline" size={15} color="#DC2626" style={{ marginRight: 3 }} />
+                        <Text style={styles.removeSealBtnText}>हटाएं</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+
+                  <View>
+                    <Text style={styles.inputLabel}>8. RO Tank No. of Product Decanted:</Text>
+                    <TextInput
+                      style={styles.input}
+                      value={seal.roTankNo}
+                      onChangeText={(v) => handleUpdateSealEntry(index, 'roTankNo', v)}
+                      placeholder="e.g. Tank 1 (MS) / Tank 2 (HSD)"
+                    />
+                  </View>
+
+                  <View style={styles.rowTwoInputs}>
+                    <View style={styles.inputCol}>
+                      <Text style={styles.inputLabel}>9. Seals of Al Container:</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={seal.aluminumSealNos}
+                        onChangeText={(v) => handleUpdateSealEntry(index, 'aluminumSealNos', v)}
+                        placeholder="सील नंबर लिखें"
+                      />
+                    </View>
+
+                    <View style={styles.inputCol}>
+                      <Text style={styles.inputLabel}>10. Seals of Wooden Box:</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={seal.woodenBoxSealNos}
+                        onChangeText={(v) => handleUpdateSealEntry(index, 'woodenBoxSealNos', v)}
+                        placeholder="सील नंबर लिखें"
+                      />
+                    </View>
+                  </View>
+                </View>
+              ))}
+
+              {sealEntries.length > 1 && (
+                <View style={styles.multiSealNoticeBox}>
+                  <Icon name="copy-outline" size={15} color="#0369A1" style={{ marginRight: 6 }} />
+                  <Text style={styles.multiSealNoticeText}>
+                    कुल {sealEntries.length} सील दर्ज हैं। PDF में प्रत्येक सील की 2 कॉपी निकलेगी (एक A4 पेज पर 2 सील = कुल 4 कॉपियाँ सेट होंगी)।
+                  </Text>
+                </View>
+              )}
             </View>
 
             {/* 6. Driver, Transporter & Signatures Info */}
@@ -1274,22 +1580,46 @@ export default function OnloadScreen() {
 
               <View style={styles.rowTwoInputs}>
                 <View style={styles.inputCol}>
-                  <Text style={styles.inputLabel}>T/L Driver Name:</Text>
+                  <Text style={styles.inputLabel}>ड्राइवर का नाम (Driver Name):</Text>
                   <TextInput
                     style={styles.input}
                     value={driverName}
                     onChangeText={setDriverName}
-                    placeholder="Driver Name"
+                    placeholder="e.g. Ramesh"
                   />
                 </View>
 
                 <View style={styles.inputCol}>
-                  <Text style={styles.inputLabel}>Transporter's Name:</Text>
+                  <Text style={styles.inputLabel}>ड्राइवर मोबाइल (Phone No.):</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={driverPhone}
+                    onChangeText={setDriverPhone}
+                    placeholder="e.g. 9876543210"
+                    keyboardType="phone-pad"
+                    maxLength={10}
+                  />
+                </View>
+              </View>
+
+              <View style={[styles.rowTwoInputs, { marginTop: 8 }]}>
+                <View style={styles.inputCol}>
+                  <Text style={styles.inputLabel}>ट्रांसपोर्टर का नाम (Transporter):</Text>
                   <TextInput
                     style={styles.input}
                     value={transporterName}
                     onChangeText={setTransporterName}
                     placeholder="Transporter Name"
+                  />
+                </View>
+
+                <View style={styles.inputCol}>
+                  <Text style={styles.inputLabel}>ऑयल कंपनी (Oil Company):</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={oilCompanyFooter}
+                    onChangeText={setOilCompanyFooter}
+                    placeholder="IOCL"
                   />
                 </View>
               </View>
@@ -1439,6 +1769,7 @@ export default function OnloadScreen() {
                         </Text>
                         <Text style={styles.historyCardDate}>
                           Drawn on: {item.sampleDate || 'Recent'} at {item.sampleTime || ''}
+                          {(item.driverName || item.driverPhone) ? ` • Driver: ${item.driverName || ''}${item.driverPhone ? ` (${item.driverPhone})` : ''}` : ''}
                         </Text>
 
                         {/* Onload Quantities Badge if recorded */}
@@ -1681,20 +2012,32 @@ export default function OnloadScreen() {
                 {/* Product Chips */}
                 <Text style={[styles.inputLabel, { marginTop: 8 }]}>उत्पाद (Product):</Text>
                 <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
-                  {['MS (Petrol)', 'HSD (Diesel)', 'MS & HSD'].map(p => (
-                    <TouchableOpacity
-                      key={p}
-                      onPress={() => setEditProduct(p)}
-                      style={[
-                        styles.productChip,
-                        editProduct === p && styles.productChipActive
-                      ]}
-                    >
-                      <Text style={[styles.productChipText, editProduct === p && styles.productChipTextActive]}>
-                        {p}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
+                  {['MS (Petrol)', 'HSD (Diesel)'].map(p => {
+                    const isSel = editProduct === p || (p === 'MS (Petrol)' && editProduct === 'MS') || (p === 'HSD (Diesel)' && editProduct === 'HSD');
+                    return (
+                      <TouchableOpacity
+                        key={p}
+                        onPress={() => {
+                          setEditProduct(p);
+                          if (p === 'MS (Petrol)') {
+                            setEditDieselLiters('');
+                            setEditDieselDip('');
+                          } else {
+                            setEditPetrolLiters('');
+                            setEditPetrolDip('');
+                          }
+                        }}
+                        style={[
+                          styles.productChip,
+                          isSel && styles.productChipActive
+                        ]}
+                      >
+                        <Text style={[styles.productChipText, isSel && styles.productChipTextActive]}>
+                          {p}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
                 </View>
               </View>
 
@@ -1706,52 +2049,56 @@ export default function OnloadScreen() {
                 </View>
 
                 {/* Petrol (MS) */}
-                <View style={{ flexDirection: 'row', gap: 10, marginTop: 6 }}>
-                  <View style={{ flex: 1.2 }}>
-                    <Text style={styles.inputLabel}>⛽ पेट्रोल (MS Liters):</Text>
-                    <TextInput
-                      style={styles.input}
-                      value={editPetrolLiters}
-                      onChangeText={setEditPetrolLiters}
-                      keyboardType="numeric"
-                      placeholder="0"
-                    />
+                {(editProduct.includes('MS') || !editProduct) && (
+                  <View style={{ flexDirection: 'row', gap: 10, marginTop: 6 }}>
+                    <View style={{ flex: 1.2 }}>
+                      <Text style={styles.inputLabel}>⛽ पेट्रोल (MS Liters):</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={editPetrolLiters}
+                        onChangeText={setEditPetrolLiters}
+                        keyboardType="numeric"
+                        placeholder="0"
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.inputLabel}>डिप (Dip cm):</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={editPetrolDip}
+                        onChangeText={setEditPetrolDip}
+                        keyboardType="numeric"
+                        placeholder="e.g. 150"
+                      />
+                    </View>
                   </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.inputLabel}>डिप (Dip cm):</Text>
-                    <TextInput
-                      style={styles.input}
-                      value={editPetrolDip}
-                      onChangeText={setEditPetrolDip}
-                      keyboardType="numeric"
-                      placeholder="e.g. 150"
-                    />
-                  </View>
-                </View>
+                )}
 
                 {/* Diesel (HSD) */}
-                <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
-                  <View style={{ flex: 1.2 }}>
-                    <Text style={styles.inputLabel}>🛢️ डीजल (HSD Liters):</Text>
-                    <TextInput
-                      style={styles.input}
-                      value={editDieselLiters}
-                      onChangeText={setEditDieselLiters}
-                      keyboardType="numeric"
-                      placeholder="0"
-                    />
+                {(editProduct.includes('HSD') || !editProduct) && (
+                  <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
+                    <View style={{ flex: 1.2 }}>
+                      <Text style={styles.inputLabel}>🛢️ डीजल (HSD Liters):</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={editDieselLiters}
+                        onChangeText={setEditDieselLiters}
+                        keyboardType="numeric"
+                        placeholder="0"
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.inputLabel}>डिप (Dip cm):</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={editDieselDip}
+                        onChangeText={setEditDieselDip}
+                        keyboardType="numeric"
+                        placeholder="e.g. 185"
+                      />
+                    </View>
                   </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.inputLabel}>डिप (Dip cm):</Text>
-                    <TextInput
-                      style={styles.input}
-                      value={editDieselDip}
-                      onChangeText={setEditDieselDip}
-                      keyboardType="numeric"
-                      placeholder="e.g. 185"
-                    />
-                  </View>
-                </View>
+                )}
 
                 {/* Auto Adjust Tank Stock Toggle */}
                 <View style={styles.toggleRow}>
@@ -1873,31 +2220,81 @@ export default function OnloadScreen() {
 
               {/* SECTION 5: SEALS & AUTHORITY */}
               <View style={styles.editSectionCard}>
-                <View style={styles.editSectionHeader}>
-                  <Icon name="shield-checkmark" size={16} color="#003C8F" style={{ marginRight: 6 }} />
-                  <Text style={styles.editSectionTitle}>5. सील व हस्ताक्षर (Seals & Authority)</Text>
+                <View style={[styles.editSectionHeader, { justifyContent: 'space-between' }]}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                    <Icon name="shield-checkmark" size={16} color="#003C8F" style={{ marginRight: 6 }} />
+                    <Text style={styles.editSectionTitle}>5. सील व हस्ताक्षर (Seals & Authority)</Text>
+                  </View>
+                  <TouchableOpacity
+                    style={styles.addSealHeaderBtn}
+                    onPress={handleAddEditSealEntry}
+                    activeOpacity={0.7}
+                  >
+                    <Icon name="add-circle" size={16} color="#FFFFFF" style={{ marginRight: 4 }} />
+                    <Text style={styles.addSealHeaderBtnText}>+ सील जोड़ें</Text>
+                  </TouchableOpacity>
                 </View>
 
-                <View style={styles.rowTwoInputs}>
-                  <View style={styles.inputCol}>
-                    <Text style={styles.inputLabel}>एल्यूमिनियम सील नं.:</Text>
-                    <TextInput
-                      style={styles.input}
-                      value={editAluminumSealNos}
-                      onChangeText={setEditAluminumSealNos}
-                      placeholder="e.g. A-1234, A-1235"
-                    />
+                {/* Multiple Seal Entries in Edit Modal */}
+                {editSealEntries.map((sealItem, sIdx) => (
+                  <View
+                    key={sealItem.id || sIdx}
+                    style={[
+                      styles.sealEntryBlock,
+                      editSealEntries.length > 1 && styles.sealEntryBlockMulti,
+                      { marginBottom: 10 }
+                    ]}
+                  >
+                    <View style={styles.sealBlockHeader}>
+                      <View style={styles.sealBadgePill}>
+                        <Icon name="lock-closed" size={13} color="#003C8F" style={{ marginRight: 4 }} />
+                        <Text style={styles.sealBadgeText}>
+                          सील सेट #{sIdx + 1} {editSealEntries.length > 1 ? `(पेज ${sIdx + 1})` : ''}
+                        </Text>
+                      </View>
+                      {editSealEntries.length > 1 && (
+                        <TouchableOpacity
+                          style={styles.removeSealBtn}
+                          onPress={() => handleRemoveEditSealEntry(sIdx)}
+                        >
+                          <Icon name="trash-outline" size={14} color="#DC2626" />
+                          <Text style={styles.removeSealBtnText}>हटाएं</Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
+
+                    <View style={{ marginBottom: 8 }}>
+                      <Text style={styles.inputLabel}>8. RO टैंक नं. (RO Tank No. of Product Decanted):</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={sealItem.roTankNo}
+                        onChangeText={(val) => handleUpdateEditSealEntry(sIdx, 'roTankNo', val)}
+                        placeholder="e.g. Tank 1, Tank 2, या दोनों"
+                      />
+                    </View>
+
+                    <View style={styles.rowTwoInputs}>
+                      <View style={styles.inputCol}>
+                        <Text style={styles.inputLabel}>9. एल्यूमिनियम सील नं.:</Text>
+                        <TextInput
+                          style={styles.input}
+                          value={sealItem.aluminumSealNos}
+                          onChangeText={(val) => handleUpdateEditSealEntry(sIdx, 'aluminumSealNos', val)}
+                          placeholder="सील नंबर लिखें"
+                        />
+                      </View>
+                      <View style={styles.inputCol}>
+                        <Text style={styles.inputLabel}>10. लकड़ी बॉक्स सील नं.:</Text>
+                        <TextInput
+                          style={styles.input}
+                          value={sealItem.woodenBoxSealNos}
+                          onChangeText={(val) => handleUpdateEditSealEntry(sIdx, 'woodenBoxSealNos', val)}
+                          placeholder="सील नंबर लिखें"
+                        />
+                      </View>
+                    </View>
                   </View>
-                  <View style={styles.inputCol}>
-                    <Text style={styles.inputLabel}>लकड़ी बॉक्स सील नं.:</Text>
-                    <TextInput
-                      style={styles.input}
-                      value={editWoodenBoxSealNos}
-                      onChangeText={setEditWoodenBoxSealNos}
-                      placeholder="e.g. W-987"
-                    />
-                  </View>
-                </View>
+                ))}
 
                 <View style={[styles.rowTwoInputs, { marginTop: 8 }]}>
                   <View style={styles.inputCol}>
@@ -1910,12 +2307,35 @@ export default function OnloadScreen() {
                     />
                   </View>
                   <View style={styles.inputCol}>
+                    <Text style={styles.inputLabel}>ड्राइवर मोबाइल नं.:</Text>
+                    <TextInput
+                      style={styles.input}
+                      value={editDriverPhone}
+                      onChangeText={setEditDriverPhone}
+                      placeholder="e.g. 9876543210"
+                      keyboardType="phone-pad"
+                      maxLength={10}
+                    />
+                  </View>
+                </View>
+
+                <View style={[styles.rowTwoInputs, { marginTop: 8 }]}>
+                  <View style={styles.inputCol}>
                     <Text style={styles.inputLabel}>ट्रांसपोर्टर का नाम:</Text>
                     <TextInput
                       style={styles.input}
                       value={editTransporterName}
                       onChangeText={setEditTransporterName}
                       placeholder="Transporter Name"
+                    />
+                  </View>
+                  <View style={styles.inputCol}>
+                    <Text style={styles.inputLabel}>स्थान व तारीख:</Text>
+                    <TextInput
+                      style={styles.input}
+                      value={editPlaceAndDate}
+                      onChangeText={setEditPlaceAndDate}
+                      placeholder="Baitalpur"
                     />
                   </View>
                 </View>
@@ -2060,55 +2480,143 @@ const styles = StyleSheet.create({
     backgroundColor: '#F8FAFC'
   },
 
-  // Top Live Tank Bar
-  topTankBar: {
+  // Top Quick Photo Capture Bar
+  topPhotoBar: {
     backgroundColor: '#FFFFFF',
     paddingHorizontal: 14,
     paddingTop: 10,
-    paddingBottom: 8,
+    paddingBottom: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0'
+    borderBottomColor: '#E2E8F0',
+    shadowColor: '#000',
+    shadowOpacity: 0.05,
+    shadowRadius: 3,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2
   },
-  tankCardsRow: {
+  photoButtonsRow: {
     flexDirection: 'row',
-    gap: 10,
-    marginBottom: 8
+    gap: 10
   },
-  tankMiniCard: {
+  clickPhotoMainBtn: {
     flex: 1,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: 10,
-    borderWidth: 1
-  },
-  tankMiniCardTitle: {
-    fontSize: 11.5,
-    fontWeight: '700'
-  },
-  tankMiniDipText: {
-    fontSize: 10.5,
-    fontWeight: '600',
-    color: '#64748B'
-  },
-  tankMiniStockVal: {
-    fontSize: 15,
-    fontWeight: '800',
-    marginTop: 2
-  },
-  stockEditBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#EFF6FF',
-    paddingVertical: 7,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#BFDBFE'
+    backgroundColor: '#003C8F',
+    paddingVertical: 10,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    shadowColor: '#003C8F',
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3
   },
-  stockEditBtnText: {
-    fontSize: 12.5,
+  attachPhotoMainBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#059669',
+    paddingVertical: 10,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    shadowColor: '#059669',
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3
+  },
+  photoBtnIconCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  clickPhotoBtnTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#FFFFFF'
+  },
+  clickPhotoBtnSub: {
+    fontSize: 9.5,
+    fontWeight: '600',
+    color: '#BFDBFE',
+    marginTop: 1
+  },
+  attachPhotoBtnTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#FFFFFF'
+  },
+  attachPhotoBtnSub: {
+    fontSize: 9.5,
+    fontWeight: '600',
+    color: '#A7F3D0',
+    marginTop: 1
+  },
+  topPhotoStripWrap: {
+    marginTop: 10,
+    backgroundColor: '#F8FAFC',
+    borderRadius: 8,
+    padding: 8,
+    borderWidth: 1,
+    borderColor: '#E2E8F0'
+  },
+  topPhotoStripHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center'
+  },
+  topPhotoStripTitle: {
+    fontSize: 12,
     fontWeight: '700',
-    color: '#003C8F'
+    color: '#1E293B'
+  },
+  clearAllPhotosText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#DC2626'
+  },
+  topPhotoThumbWrap: {
+    width: 58,
+    height: 58,
+    borderRadius: 6,
+    overflow: 'hidden',
+    marginRight: 8,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    position: 'relative'
+  },
+  topPhotoThumb: {
+    width: '100%',
+    height: '100%'
+  },
+  uploadDonePill: {
+    position: 'absolute',
+    bottom: 2,
+    left: 2,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 10,
+    padding: 2
+  },
+  uploadingPill: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  removePhotoTopBtn: {
+    position: 'absolute',
+    top: -2,
+    right: -2,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 10
   },
 
   // Tabs
@@ -2856,5 +3364,98 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: '#475569'
+  },
+  addSealHeaderBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#003C8F',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 6
+  },
+  addSealHeaderBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#FFFFFF'
+  },
+  sealEntryBlock: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 10,
+    marginBottom: 10
+  },
+  sealEntryBlockMulti: {
+    backgroundColor: '#F0F9FF',
+    borderColor: '#BAE6FD'
+  },
+  sealBlockHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8
+  },
+  sealBadgePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#E0F2FE',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 12
+  },
+  sealBadgeText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#0369A1'
+  },
+  removeSealBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FEE2E2',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#FECACA'
+  },
+  removeSealBtnText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#DC2626',
+    marginLeft: 3
+  },
+  multiSealNoticeBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    borderRadius: 8,
+    padding: 8,
+    marginTop: 4
+  },
+  multiSealNoticeText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#1D4ED8',
+    marginLeft: 6,
+    flex: 1
+  },
+  fuelTypeSelectBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FFFFFF',
+    paddingVertical: 12,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: '#CBD5E1'
+  },
+  fuelTypeSelectBtnText: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#334155'
   }
 });

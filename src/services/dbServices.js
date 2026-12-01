@@ -11,7 +11,8 @@ import {
   writeBatch,
   deleteDoc,
   arrayUnion,
-  addDoc
+  addDoc,
+  onSnapshot
 } from 'firebase/firestore';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { db } from './firebase';
@@ -418,6 +419,116 @@ export const updateDailyEntry = async (reportId, entryData) => {
     return { success: true, id: reportId };
   } catch (error) {
     console.error("Error updating daily entry:", error);
+    throw error;
+  }
+};
+
+/**
+ * Updates ONLY the date of an existing sales report (e.g. if staff submitted under today instead of yesterday)
+ * without requiring OTP or modifying any sale amounts/meter numbers.
+ * Also synchronizes any linked staff_salary_advances to the new date.
+ */
+export const updateDailyEntryDate = async (reportId, newDate) => {
+  if (!reportId) throw new Error('Report ID is required.');
+  if (!newDate) throw new Error('New date is required.');
+
+  try {
+    const reportRef = doc(db, 'sales_reports', reportId);
+    
+    // Compute proper timestamp
+    const targetDate = new Date(newDate);
+    const now = new Date();
+    const isToday = (
+      targetDate.getDate() === now.getDate() &&
+      targetDate.getMonth() === now.getMonth() &&
+      targetDate.getFullYear() === now.getFullYear()
+    );
+
+    if (isToday) {
+      targetDate.setHours(now.getHours(), now.getMinutes(), now.getSeconds());
+    } else {
+      // For past dates, set evening time (20:00:00)
+      targetDate.setHours(20, 0, 0);
+    }
+
+    // 1. Update sales report document
+    await updateDoc(reportRef, {
+      timestamp: targetDate,
+      entryDate: targetDate,
+      dateUpdatedManually: true,
+      lastDateEditedAt: new Date()
+    });
+
+    // 2. Synchronize linked staff salary advances
+    try {
+      const advQ = query(collection(db, 'staff_salary_advances'), where('reportId', '==', reportId));
+      const advSnap = await getDocs(advQ);
+      const monthKey = getMonthKey(targetDate);
+      for (const d of advSnap.docs) {
+        await updateDoc(d.ref, {
+          timestamp: targetDate,
+          date: targetDate.toLocaleDateString('hi-IN', { day: '2-digit', month: 'short' }),
+          monthKey: monthKey
+        }).catch(() => null);
+      }
+    } catch (advErr) {
+      console.warn('Error updating linked salary advances date:', advErr);
+    }
+
+    return { success: true, newDate: targetDate };
+  } catch (error) {
+    console.error('Error updating daily entry date:', error);
+    throw error;
+  }
+};
+
+/**
+ * Deletes a single daily sales report by ID and rolls back fuel stock and linked data.
+ */
+export const deleteDailySalesReport = async (reportId) => {
+  if (!reportId) throw new Error("Report ID is required");
+  try {
+    const reportRef = doc(db, 'sales_reports', reportId);
+    const snap = await getDoc(reportRef);
+    if (!snap.exists()) {
+      return { success: true, message: "Report already deleted" };
+    }
+    const data = snap.data();
+
+    // 1. Rollback tank stock if fuel was deducted
+    const pSold = Number(data.petrolQuantitySold) || 0;
+    const dSold = Number(data.dieselQuantitySold) || 0;
+    if (pSold > 0) {
+      await updateDoc(doc(db, 'tanks', 'Tank-1'), {
+        petrolStock: increment(pSold),
+        stock: increment(pSold),
+        lastUpdated: new Date()
+      }).catch(() => null);
+    }
+    if (dSold > 0) {
+      await updateDoc(doc(db, 'tanks', 'Tank-2'), {
+        dieselStock: increment(dSold),
+        stock: increment(dSold),
+        lastUpdated: new Date()
+      }).catch(() => null);
+    }
+
+    // 2. Clean up any linked salary advances
+    try {
+      const advQ = query(collection(db, 'staff_salary_advances'), where('reportId', '==', reportId));
+      const advSnap = await getDocs(advQ);
+      for (const d of advSnap.docs) {
+        await deleteDoc(d.ref).catch(() => null);
+      }
+    } catch (err) {
+      console.warn("Could not delete associated salary advances:", err);
+    }
+
+    // 3. Delete the sales report doc
+    await deleteDoc(reportRef);
+    return { success: true };
+  } catch (error) {
+    console.error("Error deleting sales report:", error);
     throw error;
   }
 };
@@ -988,6 +1099,106 @@ export const getStaffMonthlyAttendance = (salesList = [], salesmanId = '', sales
 };
 
 /**
+ * Save live fuel rates (Petrol & Diesel selling price)
+ * Strictly set by Admin/Owner so Staff app can lock rates.
+ */
+export const saveFuelRates = async ({ petrolRate, dieselRate, updatedBy = 'Admin' }) => {
+  const pRate = Number(petrolRate) || 0;
+  const dRate = Number(dieselRate) || 0;
+  if (pRate <= 0 || dRate <= 0) {
+    throw new Error('पेट्रोल और डीजल की मान्य दर (रेट) दर्ज करें।');
+  }
+
+  const payload = {
+    petrolRate: pRate,
+    dieselRate: dRate,
+    lastUpdated: new Date(),
+    updatedBy: updatedBy || 'Admin'
+  };
+
+  try {
+    // 1. Save to canonical rates doc in tanks collection
+    await setDoc(doc(db, 'tanks', 'rates'), payload, { merge: true });
+
+    // 2. Also keep rates on Tank-1 and Tank-2 for consistency
+    await setDoc(doc(db, 'tanks', 'Tank-1'), { petrolRate: pRate, lastRateUpdated: new Date() }, { merge: true }).catch(() => null);
+    await setDoc(doc(db, 'tanks', 'Tank-2'), { dieselRate: dRate, lastRateUpdated: new Date() }, { merge: true }).catch(() => null);
+
+    // 3. Cache locally in AsyncStorage for instant offline access
+    await AsyncStorage.setItem('@current_fuel_rates', JSON.stringify({
+      petrolRate: pRate,
+      dieselRate: dRate,
+      lastUpdated: Date.now()
+    })).catch(() => null);
+
+    return { success: true, petrolRate: pRate, dieselRate: dRate };
+  } catch (error) {
+    console.error('Error saving fuel rates:', error);
+    throw error;
+  }
+};
+
+/**
+ * Retrieve current fuel rates (Petrol & Diesel)
+ */
+export const getFuelRates = async () => {
+  try {
+    const snap = await getDoc(doc(db, 'tanks', 'rates'));
+    if (snap.exists()) {
+      const data = snap.data();
+      const res = {
+        petrolRate: Number(data.petrolRate) || 101.65,
+        dieselRate: Number(data.dieselRate) || 95.15,
+        lastUpdated: data.lastUpdated,
+        updatedBy: data.updatedBy || 'Admin'
+      };
+      await AsyncStorage.setItem('@current_fuel_rates', JSON.stringify(res)).catch(() => null);
+      return res;
+    }
+
+    // Fallback: check cached in AsyncStorage
+    const cachedStr = await AsyncStorage.getItem('@current_fuel_rates').catch(() => null);
+    if (cachedStr) {
+      return JSON.parse(cachedStr);
+    }
+  } catch (err) {
+    console.warn('Error reading fuel rates, using fallback:', err.message);
+  }
+
+  return { petrolRate: 101.65, dieselRate: 95.15, updatedBy: 'Default' };
+};
+
+/**
+ * Real-time listener for current fuel rates
+ */
+export const subscribeFuelRates = (callback) => {
+  try {
+    return onSnapshot(doc(db, 'tanks', 'rates'), (snap) => {
+      if (snap.exists()) {
+        const data = snap.data();
+        const res = {
+          petrolRate: Number(data.petrolRate) || 101.65,
+          dieselRate: Number(data.dieselRate) || 95.15,
+          lastUpdated: data.lastUpdated,
+          updatedBy: data.updatedBy || 'Admin'
+        };
+        AsyncStorage.setItem('@current_fuel_rates', JSON.stringify(res)).catch(() => null);
+        callback(res);
+      } else {
+        callback({ petrolRate: 101.65, dieselRate: 95.15, updatedBy: 'Default' });
+      }
+    }, (error) => {
+      console.warn('Fuel rates subscription error:', error.message);
+      getFuelRates().then(callback);
+    });
+  } catch (e) {
+    console.warn('Could not setup fuel rates listener:', e.message);
+    getFuelRates().then(callback);
+    return () => {};
+  }
+};
+
+/**
  * Save monthly fuel commission rates (per liter) for profit calculation
  */
 export const saveMonthlyCommissionRate = async (monthKey, { petrolRate = 0, dieselRate = 0 }) => {
@@ -1280,6 +1491,7 @@ export const processFuelOnload = async (payload) => {
     challanDensityDiesel = '',
     lorryDensityDiesel = '',
     temperature = '',
+    sealEntries = null,
     roTankNo = '',
     aluminumSealNos = '',
     woodenBoxSealNos = '',
@@ -1392,6 +1604,18 @@ export const processFuelOnload = async (payload) => {
   const finalRoTankNo = roTankNo || '';
   const finalDealerRepName = dealerRepName || 'Baijnath';
 
+  const normalizedSealEntries = (Array.isArray(sealEntries) && sealEntries.length > 0)
+    ? sealEntries.map(s => ({
+        roTankNo: (s.roTankNo || '').trim(),
+        aluminumSealNos: (s.aluminumSealNos || '').trim(),
+        woodenBoxSealNos: (s.woodenBoxSealNos || '').trim()
+      }))
+    : [{
+        roTankNo: finalRoTankNo,
+        aluminumSealNos: aluminumSealNos || '',
+        woodenBoxSealNos: woodenBoxSealNos || ''
+      }];
+
   batch.set(sampleRef, {
     supplyLocation: supplyLocation || 'Baitalpur',
     divisionRegion: divisionRegion || 'Baitalpur',
@@ -1406,12 +1630,14 @@ export const processFuelOnload = async (payload) => {
     sampleTime: finalSampleTime,
     challanDensity: finalChallanDensity,
     lorryDensity: finalLorryDensity,
-    roTankNo: finalRoTankNo,
-    aluminumSealNos: aluminumSealNos || '',
-    woodenBoxSealNos: woodenBoxSealNos || '',
+    sealEntries: normalizedSealEntries,
+    roTankNo: normalizedSealEntries[0]?.roTankNo || finalRoTankNo,
+    aluminumSealNos: normalizedSealEntries[0]?.aluminumSealNos || aluminumSealNos || '',
+    woodenBoxSealNos: normalizedSealEntries[0]?.woodenBoxSealNos || woodenBoxSealNos || '',
     dealerRepName: finalDealerRepName,
     placeAndDate: finalPlaceAndDate,
     driverName: driverName || '',
+    driverPhone: (driverPhone || '').trim(),
     transporterName: transporterName || '',
     oilCompanyFooter: oilCompanyFooter || 'IOCL',
     timestamp: new Date(),
@@ -1444,12 +1670,14 @@ export const processFuelOnload = async (payload) => {
       sampleTime: finalSampleTime,
       challanDensity: finalChallanDensity,
       lorryDensity: finalLorryDensity,
-      roTankNo: finalRoTankNo,
-      aluminumSealNos: aluminumSealNos || '',
-      woodenBoxSealNos: woodenBoxSealNos || '',
+      sealEntries: normalizedSealEntries,
+      roTankNo: normalizedSealEntries[0]?.roTankNo || finalRoTankNo,
+      aluminumSealNos: normalizedSealEntries[0]?.aluminumSealNos || aluminumSealNos || '',
+      woodenBoxSealNos: normalizedSealEntries[0]?.woodenBoxSealNos || woodenBoxSealNos || '',
       dealerRepName: finalDealerRepName,
       placeAndDate: finalPlaceAndDate,
       driverName: driverName || '',
+      driverPhone: (driverPhone || '').trim(),
       transporterName: transporterName || '',
       oilCompanyFooter: oilCompanyFooter || 'IOCL'
     }

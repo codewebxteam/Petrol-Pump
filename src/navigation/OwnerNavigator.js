@@ -66,7 +66,7 @@ export default function OwnerNavigator({ navigation }) {
       <Tab.Screen name="Cash" component={CashManagementScreen} options={{ title: 'Cash' }} />
       <Tab.Screen name="Onload" component={OnloadScreen} options={{ title: 'Onload', tabBarLabel: 'Onload' }} />
       <Tab.Screen name="Reports" component={ReportsScreen} options={{ title: 'Report' }} />
-      <Tab.Screen name="Settings" component={SettingsScreen} options={{ title: 'Master Config' }} />
+      <Tab.Screen name="Settings" component={SettingsScreen} options={{ title: 'Settings' }} />
     </Tab.Navigator>
   );
 }

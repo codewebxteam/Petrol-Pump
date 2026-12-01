@@ -7,13 +7,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
 import { Picker } from '@react-native-picker/picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { collection, onSnapshot, query, where, getDocs } from 'firebase/firestore';
+import { collection, onSnapshot, query, where, getDocs, orderBy, limit } from 'firebase/firestore';
 import { db } from '../../../services/firebase';
 import { 
   submitDailyEntry, 
   saveNewUdhariRecords, 
   processUdhariReturns, 
   updateDailyEntry,
+  updateDailyEntryDate,
   recordStaffSalaryAdvances,
   getStaffMonthlyAdvanceTotal,
   getMonthKey,
@@ -22,7 +23,9 @@ import {
   syncDefaultDigitalPaymentModes,
   addPermanentDigitalPaymentMode,
   deletePermanentDigitalPaymentMode,
-  DEFAULT_PERMANENT_DIGITAL_MODES
+  DEFAULT_PERMANENT_DIGITAL_MODES,
+  subscribeFuelRates,
+  getFuelRates
 } from '../../../services/dbServices';
 import { generateAndSharePdf } from '../../../utils/generatePdfReceipt';
 import { 
@@ -97,6 +100,7 @@ export default function DailyEntryScreen({ navigation }) {
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [dateFilterMode, setDateFilterMode] = useState('today'); // 'today' | 'yesterday' | 'custom'
   const [showDatePicker, setShowDatePicker] = useState(false);
+  const [showEditDatePicker, setShowEditDatePicker] = useState(false);
   const [submittedSalesmenMap, setSubmittedSalesmenMap] = useState({}); // salesmanId -> [reports]
 
   // Staff Selection
@@ -119,6 +123,8 @@ export default function DailyEntryScreen({ navigation }) {
 
   // Firestore Nozzles
   const [nozzlesList, setNozzlesList] = useState([]);
+  // Recent Sales Reports (across all dates to auto-carry last closing meters)
+  const [recentSalesReports, setRecentSalesReports] = useState([]);
 
   // Loading & Submitting States
   const [submitting, setSubmitting] = useState(false);
@@ -138,6 +144,9 @@ export default function DailyEntryScreen({ navigation }) {
   const [dieselOfficialTestingQty, setDieselOfficialTestingQty] = useState('0'); // Default 0L official testing
   const [dieselRate, setDieselRate] = useState('');
   const [dieselAutoLoaded, setDieselAutoLoaded] = useState(false);
+
+  // Admin Fixed Fuel Rates (Locked for Staff - Editable Only by Admin)
+  const [adminRates, setAdminRates] = useState({ petrolRate: 101.65, dieselRate: 95.15 });
 
   // Dynamic Nozzle IDs based on Machine (e.g. DU1 -> N1/N2, DU2 -> N3/N4)
   const [currentPetrolNozzleId, setCurrentPetrolNozzleId] = useState('N1');
@@ -587,6 +596,21 @@ export default function DailyEntryScreen({ navigation }) {
     }
   }, [selectedSalesman, isSupportStaff, selectedDate]);
 
+  // Live subscription to Admin Fuel Rates (Fixed Selling Price - Read-only for Staff)
+  useEffect(() => {
+    const unsub = subscribeFuelRates((rates) => {
+      if (rates) {
+        setAdminRates(rates);
+        // Automatically apply admin rates unless editing an older report
+        if (!isEditMode) {
+          if (rates.petrolRate) setPetrolRate(String(rates.petrolRate));
+          if (rates.dieselRate) setDieselRate(String(rates.dieselRate));
+        }
+      }
+    });
+    return () => unsub && unsub();
+  }, [isEditMode]);
+
   // Date Utilities & Handlers
   const isDateToday = (d) => {
     const today = new Date();
@@ -613,8 +637,8 @@ export default function DailyEntryScreen({ navigation }) {
     setDieselOfficialTestingQty('0');
     setPetrolTestingAlreadyDone(false);
     setDieselTestingAlreadyDone(false);
-    setPetrolRate('');
-    setDieselRate('');
+    setPetrolRate(adminRates.petrolRate ? String(adminRates.petrolRate) : '101.65');
+    setDieselRate(adminRates.dieselRate ? String(adminRates.dieselRate) : '95.15');
     setPetrolAutoLoaded(false);
     setDieselAutoLoaded(false);
 
@@ -761,10 +785,17 @@ export default function DailyEntryScreen({ navigation }) {
     const mach = effectiveMachines.find(m => m.id === machineId) || { id: machineId, name: machineId };
     setSelectedMachineData(mach);
 
-    const machNozzles = nozzlesList.filter(n => n.machineId === machineId || n.machineName === machineId);
+    // Nozzle lookups: Support both machineId ("DU1", "DU 1", etc.) and nozzleId ("N1", "N2", "DU1-N1")
+    const machNozzles = nozzlesList.filter(n => 
+      n.machineId === machineId || 
+      n.machineName === machineId || 
+      (mach.name && n.machineName === mach.name) ||
+      (mach.name && n.machineId === mach.name)
+    );
     
     // Petrol nozzle detection
-    const pNozzle = machNozzles.find(n => n.fuelType === 'Petrol' || n.nozzleId === (mach.petrolNozzle || defaultPNozzleId)) || {
+    const pNozzle = machNozzles.find(n => n.fuelType === 'Petrol' || n.nozzleId === (mach.petrolNozzle || defaultPNozzleId)) ||
+      nozzlesList.find(n => n.id === (mach.petrolNozzle || defaultPNozzleId) || n.nozzleId === (mach.petrolNozzle || defaultPNozzleId) || n.id === `${machineId}-${mach.petrolNozzle || defaultPNozzleId}`) || {
       id: `${machineId}-${mach.petrolNozzle || defaultPNozzleId}`,
       nozzleId: mach.petrolNozzle || defaultPNozzleId,
       fuelType: 'Petrol',
@@ -775,7 +806,8 @@ export default function DailyEntryScreen({ navigation }) {
     setCurrentPetrolNozzleId(activePNozzleId);
 
     // Diesel nozzle detection
-    const dNozzle = machNozzles.find(n => n.fuelType === 'Diesel' || n.nozzleId === (mach.dieselNozzle || defaultDNozzleId)) || {
+    const dNozzle = machNozzles.find(n => n.fuelType === 'Diesel' || n.nozzleId === (mach.dieselNozzle || defaultDNozzleId)) ||
+      nozzlesList.find(n => n.id === (mach.dieselNozzle || defaultDNozzleId) || n.nozzleId === (mach.dieselNozzle || defaultDNozzleId) || n.id === `${machineId}-${mach.dieselNozzle || defaultDNozzleId}`) || {
       id: `${machineId}-${mach.dieselNozzle || defaultDNozzleId}`,
       nozzleId: mach.dieselNozzle || defaultDNozzleId,
       fuelType: 'Diesel',
@@ -793,20 +825,27 @@ export default function DailyEntryScreen({ navigation }) {
       setShiftNumber(computedShift);
 
       if (entriesToday.length > 0) {
-        // Shift 2 or subsequent shift:
+        // Shift 2 or subsequent shift on this date:
         // Automatically take the latest submitted entry's closing meter as opening meter!
         const lastEntry = entriesToday[entriesToday.length - 1];
-        if (lastEntry.petrolClosingMeter) {
-          setPetrolOpeningMeter(formatTo4Decimals(lastEntry.petrolClosingMeter));
+        const lastPetrol = lastEntry.petrolClosingMeter || lastEntry.petrolEntry?.closingMeterReading;
+        const lastDiesel = lastEntry.dieselClosingMeter || lastEntry.dieselEntry?.closingMeterReading;
+
+        if (lastPetrol !== undefined && lastPetrol !== null && lastPetrol !== '') {
+          setPetrolOpeningMeter(formatTo4Decimals(lastPetrol));
           setPetrolAutoLoaded(true);
+          AsyncStorage.setItem(`@meter_${machineId}_petrol`, String(lastPetrol)).catch(() => null);
+          AsyncStorage.setItem(`@meter_${activePNozzleId}`, String(lastPetrol)).catch(() => null);
         } else {
           setPetrolOpeningMeter('');
           setPetrolAutoLoaded(false);
         }
 
-        if (lastEntry.dieselClosingMeter) {
-          setDieselOpeningMeter(formatTo4Decimals(lastEntry.dieselClosingMeter));
+        if (lastDiesel !== undefined && lastDiesel !== null && lastDiesel !== '') {
+          setDieselOpeningMeter(formatTo4Decimals(lastDiesel));
           setDieselAutoLoaded(true);
+          AsyncStorage.setItem(`@meter_${machineId}_diesel`, String(lastDiesel)).catch(() => null);
+          AsyncStorage.setItem(`@meter_${activeDNozzleId}`, String(lastDiesel)).catch(() => null);
         } else {
           setDieselOpeningMeter('');
           setDieselAutoLoaded(false);
@@ -818,38 +857,116 @@ export default function DailyEntryScreen({ navigation }) {
         setPetrolTestingQty('0');
         setDieselTestingQty('0');
 
-        // Preload fuel rates from previous shift
+        // Preload fuel rates from previous shift or Admin fixed rates
         if (lastEntry.petrolRate) setPetrolRate(String(lastEntry.petrolRate));
+        else setPetrolRate(adminRates.petrolRate ? String(adminRates.petrolRate) : '101.65');
+
         if (lastEntry.dieselRate) setDieselRate(String(lastEntry.dieselRate));
+        else setDieselRate(adminRates.dieselRate ? String(adminRates.dieselRate) : '95.15');
       } else {
         // Shift 1 (first shift of the day):
-        const cachedPetrol = (await AsyncStorage.getItem(`@meter_${machineId}_petrol`)) || (await AsyncStorage.getItem(`@meter_${activePNozzleId}`));
-        const cachedDiesel = (await AsyncStorage.getItem(`@meter_${machineId}_diesel`)) || (await AsyncStorage.getItem(`@meter_${activeDNozzleId}`));
+        // Find the absolute latest submitted entry for this machine across all dates
+        let latestSale = recentSalesReports.find(s => 
+          (s.machineId === machineId || 
+           s.machineName === mach.name || 
+           s.machineName === machineId || 
+           s.machineId === mach.name ||
+           (mach.name && s.machineName && s.machineName.toLowerCase() === mach.name.toLowerCase())) &&
+          (s.petrolClosingMeter || s.petrolEntry?.closingMeterReading || s.dieselClosingMeter || s.dieselEntry?.closingMeterReading)
+        );
 
-        if (cachedPetrol) {
-          setPetrolOpeningMeter(formatTo4Decimals(cachedPetrol));
+        // If not in recentSalesReports (e.g. initial launch), fetch directly from Firestore
+        if (!latestSale) {
+          try {
+            const qPast = query(
+              collection(db, 'sales_reports'),
+              orderBy('timestamp', 'desc'),
+              limit(50)
+            );
+            const snapPast = await getDocs(qPast);
+            const pastList = [];
+            snapPast.forEach(d => pastList.push({ id: d.id, ...d.data() }));
+            latestSale = pastList.find(s => 
+              (s.machineId === machineId || 
+               s.machineName === mach.name || 
+               s.machineName === machineId || 
+               s.machineId === mach.name ||
+               (mach.name && s.machineName && s.machineName.toLowerCase() === mach.name.toLowerCase())) &&
+              (s.petrolClosingMeter || s.petrolEntry?.closingMeterReading || s.dieselClosingMeter || s.dieselEntry?.closingMeterReading)
+            );
+          } catch (qErr) {
+            console.warn("Direct query for past sales:", qErr.message);
+          }
+        }
+
+        const latestSaleTime = latestSale?.timestamp?.toDate 
+          ? latestSale.timestamp.toDate().getTime() 
+          : new Date(latestSale?.timestamp || 0).getTime();
+
+        const pAdminTime = pNozzle?.updatedAt ? new Date(pNozzle.updatedAt?.toDate ? pNozzle.updatedAt.toDate() : pNozzle.updatedAt).getTime() : 0;
+        const dAdminTime = dNozzle?.updatedAt ? new Date(dNozzle.updatedAt?.toDate ? dNozzle.updatedAt.toDate() : dNozzle.updatedAt).getTime() : 0;
+        const machAdminTime = mach?.updatedAt ? new Date(mach.updatedAt?.toDate ? mach.updatedAt.toDate() : mach.updatedAt).getTime() : 0;
+
+        // 1. Resolve Petrol Opening Meter (from Last Submitted Shift OR Admin Panel)
+        let finalPetrol = null;
+        if (latestSale && (latestSale.petrolClosingMeter || latestSale.petrolEntry?.closingMeterReading) && latestSaleTime >= Math.max(pAdminTime, machAdminTime)) {
+          finalPetrol = latestSale.petrolClosingMeter || latestSale.petrolEntry?.closingMeterReading;
+        } else if (pNozzle?.currentMeterReading !== undefined && pNozzle?.currentMeterReading !== null && pNozzle?.currentMeterReading !== '') {
+          finalPetrol = pNozzle.currentMeterReading;
+        } else if (mach?.petrolClosingMeter !== undefined && mach?.petrolClosingMeter !== null && mach?.petrolClosingMeter !== '') {
+          finalPetrol = mach.petrolClosingMeter;
+        } else if (mach?.liveMeterReading?.petrol !== undefined && mach?.liveMeterReading?.petrol !== null && mach?.liveMeterReading?.petrol !== '') {
+          finalPetrol = mach.liveMeterReading.petrol;
+        } else if (latestSale?.petrolClosingMeter || latestSale?.petrolEntry?.closingMeterReading) {
+          finalPetrol = latestSale.petrolClosingMeter || latestSale.petrolEntry?.closingMeterReading;
+        }
+
+        // 2. Resolve Diesel Opening Meter (from Last Submitted Shift OR Admin Panel)
+        let finalDiesel = null;
+        if (latestSale && (latestSale.dieselClosingMeter || latestSale.dieselEntry?.closingMeterReading) && latestSaleTime >= Math.max(dAdminTime, machAdminTime)) {
+          finalDiesel = latestSale.dieselClosingMeter || latestSale.dieselEntry?.closingMeterReading;
+        } else if (dNozzle?.currentMeterReading !== undefined && dNozzle?.currentMeterReading !== null && dNozzle?.currentMeterReading !== '') {
+          finalDiesel = dNozzle.currentMeterReading;
+        } else if (mach?.dieselClosingMeter !== undefined && mach?.dieselClosingMeter !== null && mach?.dieselClosingMeter !== '') {
+          finalDiesel = mach.dieselClosingMeter;
+        } else if (mach?.liveMeterReading?.diesel !== undefined && mach?.liveMeterReading?.diesel !== null && mach?.liveMeterReading?.diesel !== '') {
+          finalDiesel = mach.liveMeterReading.diesel;
+        } else if (latestSale?.dieselClosingMeter || latestSale?.dieselEntry?.closingMeterReading) {
+          finalDiesel = latestSale.dieselClosingMeter || latestSale.dieselEntry?.closingMeterReading;
+        }
+
+        // Offline fallback to AsyncStorage ONLY if no reading anywhere in Firestore
+        if (finalPetrol === null || finalPetrol === undefined || finalPetrol === '') {
+          finalPetrol = (await AsyncStorage.getItem(`@meter_${machineId}_petrol`)) || (await AsyncStorage.getItem(`@meter_${activePNozzleId}`));
+        }
+        if (finalDiesel === null || finalDiesel === undefined || finalDiesel === '') {
+          finalDiesel = (await AsyncStorage.getItem(`@meter_${machineId}_diesel`)) || (await AsyncStorage.getItem(`@meter_${activeDNozzleId}`));
+        }
+
+        // Apply Petrol Opening Reading
+        if (finalPetrol !== null && finalPetrol !== undefined && finalPetrol !== '') {
+          setPetrolOpeningMeter(formatTo4Decimals(finalPetrol));
           setPetrolAutoLoaded(true);
-        } else if (pNozzle.currentMeterReading !== undefined && pNozzle.currentMeterReading !== null) {
-          setPetrolOpeningMeter(formatTo4Decimals(pNozzle.currentMeterReading));
-          setPetrolAutoLoaded(true);
+          AsyncStorage.setItem(`@meter_${machineId}_petrol`, String(finalPetrol)).catch(() => null);
+          AsyncStorage.setItem(`@meter_${activePNozzleId}`, String(finalPetrol)).catch(() => null);
         } else {
           setPetrolOpeningMeter('');
           setPetrolAutoLoaded(false);
         }
 
-        if (cachedDiesel) {
-          setDieselOpeningMeter(formatTo4Decimals(cachedDiesel));
+        // Apply Diesel Opening Reading
+        if (finalDiesel !== null && finalDiesel !== undefined && finalDiesel !== '') {
+          setDieselOpeningMeter(formatTo4Decimals(finalDiesel));
           setDieselAutoLoaded(true);
-        } else if (dNozzle.currentMeterReading !== undefined && dNozzle.currentMeterReading !== null) {
-          setDieselOpeningMeter(formatTo4Decimals(dNozzle.currentMeterReading));
-          setDieselAutoLoaded(true);
+          AsyncStorage.setItem(`@meter_${machineId}_diesel`, String(finalDiesel)).catch(() => null);
+          AsyncStorage.setItem(`@meter_${activeDNozzleId}`, String(finalDiesel)).catch(() => null);
         } else {
           setDieselOpeningMeter('');
           setDieselAutoLoaded(false);
         }
 
-        setPetrolRate('');
-        setDieselRate('');
+        setPetrolRate(adminRates.petrolRate ? String(adminRates.petrolRate) : '101.65');
+        setDieselRate(adminRates.dieselRate ? String(adminRates.dieselRate) : '95.15');
         setPetrolTestingAlreadyDone(false);
         setDieselTestingAlreadyDone(false);
         setPetrolTestingQty('5');
@@ -1007,12 +1124,20 @@ export default function DailyEntryScreen({ navigation }) {
       (error) => console.warn("Udhari listener:", error.message)
     );
 
-    // Load submitted reports for current date
+    // Load submitted reports for current date and maintain recent sales reports
     reloadSubmittedDataForDate(selectedDate);
 
-    const unsubSalesReports = onSnapshot(
+    const qSales = query(
       collection(db, 'sales_reports'),
-      () => {
+      orderBy('timestamp', 'desc'),
+      limit(100)
+    );
+    const unsubSalesReports = onSnapshot(
+      qSales,
+      (snapshot) => {
+        const list = [];
+        snapshot.forEach(d => list.push({ id: d.id, ...d.data() }));
+        setRecentSalesReports(list);
         reloadSubmittedDataForDate(selectedDate);
       },
       (error) => console.warn("Sales reports listener:", error.message)
@@ -1155,6 +1280,122 @@ export default function DailyEntryScreen({ navigation }) {
       setMobilEntries([]);
     }
     setIsFormClearedForFreshFill(false);
+  };
+
+  // Open DatePicker to change date of this existing entry (without OTP)
+  const handleOpenChangeDateModal = () => {
+    setShowEditDatePicker(true);
+  };
+
+  const handleEditDateSelected = async (event, chosenDate) => {
+    setShowEditDatePicker(false);
+    if (event?.type === 'dismissed' || !chosenDate) return;
+
+    const currentDayStr = selectedDate.toISOString().split('T')[0];
+    const chosenDayStr = chosenDate.toISOString().split('T')[0];
+
+    if (currentDayStr === chosenDayStr) {
+      Alert.alert('वही तारीख चुनी गई', 'यह एंट्री पहले से इसी तारीख पर दर्ज है। कृपया कोई अन्य तारीख चुनें.');
+      return;
+    }
+
+    const chosenDateFormatted = chosenDate.toLocaleDateString('hi-IN', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric'
+    });
+    const currentFormatted = selectedDate.toLocaleDateString('hi-IN', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric'
+    });
+
+    // Check if target machine + salesman already has an entry on chosenDate
+    try {
+      const conflictEntry = await findEntryForDate(selectedSalesman, selectedMachine, chosenDate);
+      if (conflictEntry && conflictEntry.id !== existingReportId) {
+        Alert.alert(
+          '⚠️ उस तारीख पर पहले से एंट्री मौजूद है',
+          `चुनी गई तारीख (${chosenDateFormatted}) को इस मशीन (${selectedMachineData?.machineName || selectedMachine}) पर इस स्टाफ की एंट्री पहले से दर्ज है। कृपया पहले उस एंट्री को चेक करें या कोई अन्य तारीख चुनें।`
+        );
+        return;
+      }
+    } catch (checkErr) {
+      console.warn('Error checking target date conflict:', checkErr);
+    }
+
+    Alert.alert(
+      'तारीख बदलें (Confirm Date Change)',
+      `क्या आप इस एंट्री की तारीख "${currentFormatted}" से बदलकर "${chosenDateFormatted}" करना चाहते हैं?\n\n(बिना किसी OTP के तारीख तुरंत अपडेट हो जाएगी)`,
+      [
+        { text: 'रद्द करें (Cancel)', style: 'cancel' },
+        {
+          text: 'हाँ, तारीख बदलें (Confirm)',
+          style: 'default',
+          onPress: () => executeDateChange(chosenDate)
+        }
+      ]
+    );
+  };
+
+  const executeDateChange = async (chosenDate) => {
+    if (!existingReportId) {
+      Alert.alert('त्रुटि', 'एंट्री ID नहीं मिली.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const chosenDateFormatted = chosenDate.toLocaleDateString('hi-IN', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric'
+      });
+
+      await updateDailyEntryDate(existingReportId, chosenDate);
+
+      // Clean edit mode state
+      setIsEditMode(false);
+      setExistingReportId(null);
+      setExistingReportData(null);
+      setIsFormClearedForFreshFill(false);
+
+      Toast.show({
+        type: 'success',
+        text1: 'तारीख बदल गई! ✅',
+        text2: `एंट्री की तारीख बदलकर ${chosenDateFormatted} कर दी गई है।`
+      });
+
+      Alert.alert(
+        'तारीख सफलतापूर्वक बदल गई! ✅',
+        `इस एंट्री की तारीख बदलकर "${chosenDateFormatted}" कर दी गई है। बिना किसी OTP के तारीख अपडेट हो गई है।\n\nअब आज की तारीख की यह मशीन खाली हो गई है।`,
+        [
+          {
+            text: 'आज (Today) का नया फॉर्म भरें',
+            onPress: () => {
+              handleSelectDateMode('today');
+              refreshScreenCompletely();
+            }
+          },
+          {
+            text: `बदली हुई तारीख (${chosenDateFormatted}) पर जाएं`,
+            onPress: () => {
+              setSelectedDate(chosenDate);
+              if (isDateToday(chosenDate)) setDateFilterMode('today');
+              else if (isDateYesterday(chosenDate)) setDateFilterMode('yesterday');
+              else setDateFilterMode('custom');
+              reloadSubmittedDataForDate(chosenDate);
+              if (selectedMachine) handleMachineChange(selectedMachine, chosenDate);
+            }
+          }
+        ]
+      );
+    } catch (err) {
+      console.error('Error changing entry date:', err);
+      Alert.alert('त्रुटि', 'तारीख अपडेट करने में विफलता: ' + (err.message || ''));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   // Switch to editing previous shift if staff wants to modify past report
@@ -2450,16 +2691,37 @@ export default function DailyEntryScreen({ navigation }) {
                 </Text>
               </View>
 
-              {isFormClearedForFreshFill ? (
-                <TouchableOpacity style={styles.restoreEditBtn} onPress={handleRestoreExistingData}>
-                  <Icon name="refresh-circle-outline" size={18} color="#003C8F" />
-                  <Text style={styles.restoreEditBtnText}>🔄 पिछला भरा डेटा पुनः लोड करें</Text>
+              <View style={styles.editModeButtonsRow}>
+                {isFormClearedForFreshFill ? (
+                  <TouchableOpacity style={styles.restoreEditBtn} onPress={handleRestoreExistingData} activeOpacity={0.7}>
+                    <Icon name="refresh-circle-outline" size={17} color="#003C8F" />
+                    <Text style={styles.restoreEditBtnText}>🔄 पिछला डेटा लोड करें</Text>
+                  </TouchableOpacity>
+                ) : (
+                  <TouchableOpacity style={styles.cancelEditBtn} onPress={handleStartFresh} activeOpacity={0.7}>
+                    <Icon name="trash-outline" size={16} color="#DC2626" />
+                    <Text style={styles.cancelEditBtnText}>🧹 फ़ॉर्म खाली करें</Text>
+                  </TouchableOpacity>
+                )}
+
+                <TouchableOpacity 
+                  style={styles.changeDateEditBtn} 
+                  onPress={handleOpenChangeDateModal}
+                  activeOpacity={0.7}
+                >
+                  <Icon name="calendar" size={16} color="#FFFFFF" />
+                  <Text style={styles.changeDateEditBtnText}>📅 तारीख बदलें</Text>
                 </TouchableOpacity>
-              ) : (
-                <TouchableOpacity style={styles.cancelEditBtn} onPress={handleStartFresh}>
-                  <Icon name="trash-outline" size={16} color="#DC2626" />
-                  <Text style={styles.cancelEditBtnText}>🧹 फ़ॉर्म खाली करें (शुरू से भरें)</Text>
-                </TouchableOpacity>
+              </View>
+
+              {showEditDatePicker && (
+                <DateTimePicker
+                  value={selectedDate}
+                  mode="date"
+                  display="default"
+                  maximumDate={new Date()}
+                  onChange={handleEditDateSelected}
+                />
               )}
             </View>
           )}
@@ -2575,6 +2837,14 @@ export default function DailyEntryScreen({ navigation }) {
                   leftIcon="speedometer-outline" 
                   placeholder="0.00"
                 />
+                {petrolAutoLoaded && Boolean(petrolOpeningMeter) && (
+                  <View style={styles.autoCarryBadge}>
+                    <Icon name="checkmark-circle" size={13} color="#16A34A" />
+                    <Text style={styles.autoCarryBadgeText}>
+                      ✓ {shiftNumber > 1 ? `शिफ्ट ${shiftNumber - 1} की क्लोजिंग से लोड` : 'पिछली क्लोजिंग / Admin पैनल से स्वतः लोड'}
+                    </Text>
+                  </View>
+                )}
 
                 {/* Petrol Closing Meter */}
                 <View style={{ marginTop: 10 }}>
@@ -2612,16 +2882,23 @@ export default function DailyEntryScreen({ navigation }) {
                   </View>
                 </View>
 
-                {/* Petrol Rate */}
+                {/* Petrol Rate (Fixed by Admin - Read-only for Staff) */}
                 <View style={{ marginTop: 10 }}>
                   <CustomInput 
                     label="पेट्रोल रेट (₹/L) *" 
                     keyboardType="numeric" 
                     value={petrolRate} 
-                    onChangeText={(t) => setPetrolRate(sanitizeDecimalInput(t))} 
+                    editable={false}
+                    rightIcon="lock-closed"
                     leftIcon="pricetag-outline" 
                     placeholder="0.00"
                   />
+                  <View style={styles.fixedRateNoticeRow}>
+                    <Icon name="shield-checkmark" size={13} color="#166534" style={{ marginRight: 4 }} />
+                    <Text style={styles.fixedRateNoticeText}>
+                      Admin द्वारा निर्धारित फिक्स रेट (स्टाफ द्वारा बदलाव संभव नहीं)
+                    </Text>
+                  </View>
                 </View>
 
                 {/* Information badge if testing was already recorded today (Shift 1 only) */}
@@ -2680,6 +2957,14 @@ export default function DailyEntryScreen({ navigation }) {
                   leftIcon="speedometer-outline" 
                   placeholder="0.00"
                 />
+                {dieselAutoLoaded && Boolean(dieselOpeningMeter) && (
+                  <View style={styles.autoCarryBadge}>
+                    <Icon name="checkmark-circle" size={13} color="#16A34A" />
+                    <Text style={styles.autoCarryBadgeText}>
+                      ✓ {shiftNumber > 1 ? `शिफ्ट ${shiftNumber - 1} की क्लोजिंग से लोड` : 'पिछली क्लोजिंग / Admin पैनल से स्वतः लोड'}
+                    </Text>
+                  </View>
+                )}
 
                 {/* Diesel Closing Meter */}
                 <View style={{ marginTop: 10 }}>
@@ -2717,16 +3002,23 @@ export default function DailyEntryScreen({ navigation }) {
                   </View>
                 </View>
 
-                {/* Diesel Rate */}
+                {/* Diesel Rate (Fixed by Admin - Read-only for Staff) */}
                 <View style={{ marginTop: 10 }}>
                   <CustomInput 
                     label="डीजल रेट (₹/L) *" 
                     keyboardType="numeric" 
                     value={dieselRate} 
-                    onChangeText={(t) => setDieselRate(sanitizeDecimalInput(t))} 
+                    editable={false}
+                    rightIcon="lock-closed"
                     leftIcon="pricetag-outline" 
                     placeholder="0.00"
                   />
+                  <View style={styles.fixedRateNoticeRow}>
+                    <Icon name="shield-checkmark" size={13} color="#166534" style={{ marginRight: 4 }} />
+                    <Text style={styles.fixedRateNoticeText}>
+                      Admin द्वारा निर्धारित फिक्स रेट (स्टाफ द्वारा बदलाव संभव नहीं)
+                    </Text>
+                  </View>
                 </View>
 
                 {/* Information badge if testing was already recorded today (Shift 1 only) */}
@@ -4199,6 +4491,23 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#BAE6FD'
   },
+  fixedRateNoticeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F0FDF4',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+    marginTop: -8,
+    marginBottom: 8,
+  },
+  fixedRateNoticeText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#166534',
+  },
   tankReturnText: {
     fontSize: 11,
     color: '#0369A1',
@@ -4712,37 +5021,87 @@ const styles = StyleSheet.create({
     marginLeft: 6,
     flex: 1
   },
+  editModeButtonsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 2
+  },
   cancelEditBtn: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#FEE2E2',
-    paddingVertical: 9,
+    paddingVertical: 10,
+    paddingHorizontal: 8,
     borderRadius: 8,
     borderWidth: 1,
     borderColor: '#FCA5A5'
   },
   cancelEditBtnText: {
-    fontSize: 13,
+    fontSize: 12.5,
     color: '#DC2626',
     fontWeight: '700',
-    marginLeft: 6
+    marginLeft: 5
   },
   restoreEditBtn: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#EFF6FF',
-    paddingVertical: 9,
+    paddingVertical: 10,
+    paddingHorizontal: 8,
     borderRadius: 8,
     borderWidth: 1,
     borderColor: '#93C5FD'
   },
   restoreEditBtnText: {
-    fontSize: 13,
+    fontSize: 12.5,
     color: '#003C8F',
     fontWeight: '700',
-    marginLeft: 6
+    marginLeft: 5
+  },
+  changeDateEditBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#003C8F',
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    borderRadius: 8,
+    shadowColor: '#000',
+    shadowOpacity: 0.12,
+    shadowRadius: 3,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 2
+  },
+  changeDateEditBtnText: {
+    fontSize: 12.5,
+    color: '#FFFFFF',
+    fontWeight: '700',
+    marginLeft: 5
+  },
+  autoCarryBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F0FDF4',
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    marginTop: 4,
+    marginBottom: 6,
+    alignSelf: 'flex-start'
+  },
+  autoCarryBadgeText: {
+    fontSize: 11,
+    color: '#15803D',
+    fontWeight: '700',
+    marginLeft: 4
   },
 
   // PDF Direct Download Button Styles

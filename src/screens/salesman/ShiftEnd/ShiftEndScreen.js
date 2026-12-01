@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, TouchableOpacity, Alert, ScrollView, ActivityIn
 import { Picker } from '@react-native-picker/picker';
 import { collection, query, where, getDocs, doc, getDoc, onSnapshot } from 'firebase/firestore';
 import { db } from '../../../services/firebase';
-import { submitShiftReport } from '../../../services/dbServices';
+import { submitShiftReport, getFuelRates } from '../../../services/dbServices';
 import CustomInput from '../../../components/CustomInput';
 import CustomButton from '../../../components/CustomButton';
 import Icon from '@expo/vector-icons/Ionicons';
@@ -177,9 +177,14 @@ export default function ShiftEndScreen({ navigation }) {
             } else {
               setNozzleData(nzData);
             }
-            if (nzData.fuelRate) {
-              setFuelRate(nzData.fuelRate.toString());
-            }
+            getFuelRates().then(rates => {
+              const isDiesel = (nzData.fuelType || '').toLowerCase() === 'diesel';
+              setFuelRate(isDiesel ? String(rates.dieselRate) : String(rates.petrolRate));
+            }).catch(() => {
+              if (nzData.fuelRate) {
+                setFuelRate(nzData.fuelRate.toString());
+              }
+            });
           }
         } else {
           setActiveShift(null);
@@ -433,7 +438,18 @@ export default function ShiftEndScreen({ navigation }) {
             <Icon name="speedometer" size={20} color="#4B5563" />
             <Text style={styles.sectionTitle}>Shift Details</Text>
           </View>
-          <CustomInput label="Today's Rate (₹/L) *" keyboardType="numeric" value={fuelRate} onChangeText={(t) => setFuelRate(sanitizeNumber(t))} leftIcon="pricetag-outline" />
+          <CustomInput 
+            label="Today's Rate (₹/L) *" 
+            keyboardType="numeric" 
+            value={fuelRate} 
+            editable={false}
+            rightIcon="lock-closed"
+            leftIcon="pricetag-outline" 
+          />
+          <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#F0FDF4', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, borderWidth: 1, borderColor: '#BBF7D0', marginTop: -8, marginBottom: 10 }}>
+            <Icon name="shield-checkmark" size={13} color="#166534" style={{ marginRight: 4 }} />
+            <Text style={{ fontSize: 11, fontWeight: '700', color: '#166534' }}>Admin द्वारा निर्धारित फिक्स रेट (Locked)</Text>
+          </View>
           <CustomInput label="Closing Meter Reading *" keyboardType="numeric" value={closingMeter} onChangeText={(t) => setClosingMeter(sanitizeNumber(t))} leftIcon="keypad-outline" />
           <CustomInput label="Testing Fuel (Liters)" keyboardType="numeric" value={testingQty} onChangeText={(t) => setTestingQty(sanitizeNumber(t))} placeholder="0.00" leftIcon="flask-outline" />
         </View>
